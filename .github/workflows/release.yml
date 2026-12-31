@@ -1,0 +1,111 @@
+# Rowdy Social — release builds: Android APK + Mac app (dmg/zip).
+# Both are UNSIGNED (no paid Apple/Google signing yet):
+#  - Android APK is debug-signed so it installs (allow "install unknown apps").
+#  - Mac app is unsigned/un-notarized: right-click > Open the first time.
+# No iPhone build. Run manually (Actions > Release > Run workflow)
+# or push a version tag, e.g. v1.0.0, to also publish a GitHub Release.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Release channel'
+        type: choice
+        options: [stable, alpha, beta, prerelease]
+        default: stable
+  workflow_call:
+    inputs:
+      channel:
+        type: string
+        default: stable
+  push:
+    tags: ['v*', 'v*-alpha*', 'v*-beta*', 'v*-rc*']
+
+permissions:
+  contents: write
+
+jobs:
+  android-apk:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Generate Android project (Expo prebuild)
+        run: npx expo prebuild --platform android --no-install
+      - name: Build installable APK (debug-signed, unsigned for Play Store)
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Name the APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/Rowdy-Social-android.apk
+          ls -lh dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rowdy-Social-android-apk
+          path: dist/Rowdy-Social-android.apk
+
+  mac-app:
+    name: Mac app (dmg + zip)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Build Mac app (unsigned, not notarized)
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --mac dmg zip --publish never
+      - name: List Mac builds
+        run: ls -lh desktop/dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rowdy-Social-mac
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.channel != ''
+    needs: [android-apk, mac-app]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create release with APK + Mac app
+        uses: softprops/action-gh-release@v2
+        with:
+          # alpha / beta / rc / prerelease tags publish as GitHub pre-releases;
+          # plain vX.Y.Z tags publish as the stable release.
+          prerelease: ${{ contains(github.ref, '-alpha') || contains(github.ref, '-beta') || contains(github.ref, '-rc') || inputs.channel == 'alpha' || inputs.channel == 'beta' || inputs.channel == 'prerelease' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.0-{0}.{1}', inputs.channel, github.run_number) }}
+          name: Rowdy Social ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('{0} build {1}', inputs.channel, github.run_number) }}
+          files: |
+            artifacts/**/*.apk
+            artifacts/**/*.dmg
+            artifacts/**/*.zip
+          body: |
+            Rowdy Social — Android APK + Mac app.
+
+            Both builds are UNSIGNED (no paid signing yet):
+            - Android: install Rowdy-Social-android.apk, allow "install unknown apps" if asked.
+            - Mac: open the .dmg, drag Rowdy Social to Applications, then right-click the app > Open the first time (Gatekeeper).
+            - No iPhone build yet.
