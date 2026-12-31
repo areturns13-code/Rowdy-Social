@@ -782,4 +782,13 @@ test('Ji-supplied video background on login + signup (muted loop)', () => {
     && app.includes('p.loop = true') && app.includes('p.muted = true'));
 });
 
+test('deploy.yml: GitHub Pages deploy workflow', () => {
+  const yml = fs.readFileSync(path.join(root, '.github/workflows/deploy.yml'), 'utf8');
+  for (const n of ['name: Deploy to GitHub Pages', 'branches: [main]', 'workflow_dispatch',
+                   'pages: write', 'id-token: write', 'actions/checkout@v4',
+                   'actions/configure-pages@v5', 'actions/upload-pages-artifact@v3',
+                   'actions/deploy-pages@v4', 'path: .'])
+    assert.ok(yml.includes(n), n);
+});
+
 console.log(`\n${passed} tests passed`);
