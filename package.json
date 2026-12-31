@@ -10,12 +10,18 @@
     "web": "expo start --web",
     "website": "python3 -m http.server 8797 --directory website",
     "backend": "node backend/server.js",
-    "test": "node tests/test.mjs"
+    "test": "node tests/test.mjs",
+    "build:website": "npx -y -p typescript@5 tsc -p website/tsconfig.json && cp website/js/core.js shared/core.js",
+    "typecheck:website": "npx -y -p typescript@5 tsc -p website/tsconfig.json --noEmit",
+    "backend:python": "python3 backend-python/server.py"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "1.24.0",
     "expo": "~52.0.0",
     "react": "18.3.1",
     "react-native": "0.76.5"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
   }
 }

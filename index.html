@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rowdy Social</title>
+<meta name="description" content="Rowdy Social — photos + short posts, Kids Safe + Adult modes.">
+<!-- GitHub Pages serves this root file instead of rendering README.md.
+     Send visitors straight into the real website in website/, keeping
+     any query string (for example ?mode=kids) and hash. -->
+<meta http-equiv="refresh" content="0; url=website/">
+<link rel="canonical" href="website/">
+<style>
+  body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#000;color:#fff;
+       font-family:system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+  a{color:#fff;font-weight:700}
+  .logo{font-size:28px;font-weight:800;letter-spacing:-.02em}
+  p{color:#a8a8a8}
+</style>
+<script>
+  // Preserve ?mode=kids (and any other query/hash) through the redirect.
+  location.replace('website/' + location.search + location.hash);
+</script>
+</head>
+<body>
+<main>
+  <div class="logo">Rowdy Social</div>
+  <p>Opening Rowdy Social…</p>
+  <p><a href="website/">Tap here if it does not open</a></p>
+</main>
+</body>
+</html>

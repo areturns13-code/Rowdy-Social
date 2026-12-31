@@ -18,7 +18,7 @@ function samples(mode) {
   const now = Date.now();
   if (mode === 'kids') return {
     profile: { name: 'My Kid Profile', handle: '@mykid', bio: 'Kids Safe. Private by default.', color: '#16a34a', isPrivate: true },
-    following: [],
+    following: [], saved: [],
     posts: [{ id: 'sample_k1', mode, author: 'Rowdy Team (sample)', text: 'Welcome to Kids Safe! Post a drawing or a kind word. #kindness', photo: null, tags: ['#kindness'], likes: [], comments: [], createdAt: now - 3600e3, sample: true, art: ['#16a34a', 'Kids Safe'] }],
     stories: [{ id: 'sample_ks1', author: 'Rowdy Team (sample)', text: 'Be kind today!', color: '#16a34a', createdAt: now, sample: true }],
     reels: [{ id: 'sample_kr1', author: 'Rowdy Team (sample)', caption: 'Sample reel: mountain sunrise', color: '#0ea5e9', likes: [], comments: [], sample: true, createdAt: now }],
@@ -26,7 +26,7 @@ function samples(mode) {
   };
   return {
     profile: { name: 'My Profile', handle: '@me', bio: 'Rowdy Social — photos + short posts.', color: '#f97316', isPrivate: false },
-    following: [],
+    following: [], saved: [],
     posts: [
       { id: 'sample_a1', mode, author: 'Rowdy Team (sample)', text: 'Welcome to Rowdy Social: photo posts + short text posts, one feed. #rowdy', photo: null, tags: ['#rowdy'], likes: [], comments: [], createdAt: now - 3600e3, sample: true, art: ['#f97316', 'Rowdy Social'] },
       { id: 'sample_a2', mode, author: 'Rowdy Team (sample)', text: 'Text-only posts work too. 500 characters, hashtags, likes, comments. #buildinpublic', photo: null, tags: ['#buildinpublic'], likes: [], comments: [], createdAt: now - 7200e3, sample: true, art: null },
@@ -52,6 +52,8 @@ export default function App() {
   const [story, setStory] = useState(null);
   const [msgTo, setMsgTo] = useState('');
   const [msgText, setMsgText] = useState('');
+  const [feedTab, setFeedTab] = useState('foryou');
+  const [profileTab, setProfileTab] = useState('posts');
 
   useEffect(() => {
     AsyncStorage.getItem(KEY).then((raw) => { if (raw) setDb(JSON.parse(raw)); }).catch(() => {});
@@ -62,7 +64,12 @@ export default function App() {
   }
   const me = db[db.mode];
   const ctx = { mode: db.mode, approvedContacts: db.parental.approvedContacts, commentsOn: db.parental.commentsOn };
-  const feed = useMemo(() => C.feedForMode(me.posts, db.mode, ''), [me.posts, db.mode]);
+  const feed = useMemo(() => {
+    let list = C.feedForMode(me.posts, db.mode, '');
+    if (feedTab === 'following') list = list.filter((x) => me.following.includes(x.author) || x.author === me.profile.name);
+    if (feedTab === 'saved') list = list.filter((x) => (me.saved || []).includes(x.id));
+    return list;
+  }, [me.posts, me.following, me.saved, me.profile.name, db.mode, feedTab]);
 
   function mutate(fn) {
     const next = JSON.parse(JSON.stringify(db));
@@ -180,6 +187,13 @@ export default function App() {
 
       {tab === 'home' && (
         <ScrollView contentContainerStyle={s.page}>
+          <View style={s.feedTabs}>
+            {[['foryou', 'For you'], ['following', 'Following'], ['saved', 'Saved']].map(([key, label]) => (
+              <TouchableOpacity key={key} onPress={() => setFeedTab(key)} style={[s.feedTab, feedTab === key && s.feedTabOn]}>
+                <Text style={[s.feedTabText, feedTab === key && s.feedTabTextOn]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 12 }}>
             <TouchableOpacity style={s.story} onPress={addStory}>
               <View style={[s.ring, { backgroundColor: '#1f1f2a' }]}><Text style={s.ringText}>＋</Text></View>
@@ -191,7 +205,7 @@ export default function App() {
                 <Text style={s.storyLabel}>{st.sample ? 'Sample' : st.author}</Text></TouchableOpacity>
             ))}
           </ScrollView>
-          {feed.map((p) => <PostCard key={p.id} p={p} />)}
+          {feed.length ? feed.map((p) => <PostCard key={p.id} p={p} />) : <Text style={s.muted}>{feedTab === 'saved' ? 'No saved posts yet — tap Save on a post.' : 'Follow someone and their posts show here.'}</Text>}
         </ScrollView>
       )}
 
@@ -260,7 +274,65 @@ export default function App() {
           <Text style={s.muted}>{me.posts.filter((p) => !p.sample).length} posts · {me.following.length} following</Text>
           <Text style={[s.muted, { marginTop: 14 }]}>Profile saves on this device. No fake followers —
             real accounts need the backend connected. Parental controls: Kids + Parents on the website.</Text>
-          {me.posts.filter((p) => !p.sample).map((p) => <PostCard key={p.id} p={p} />)}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 16 }}>
+            {me.stories.map((st) => (
+              <TouchableOpacity key={st.id} style={s.story} onPress={() => setStory(st)}>
+                <View style={[s.ring, { backgroundColor: st.color }]}><Text style={s.ringText}>{st.author.charAt(0)}</Text></View>
+                <Text style={s.storyLabel}>{st.sample ? 'Sample' : st.author}</Text></TouchableOpacity>
+            ))}
+            <TouchableOpacity style={s.story} onPress={addStory}>
+              <View style={[s.ring, { backgroundColor: '#1f1f2a' }]}><Text style={s.ringText}>＋</Text></View>
+              <Text style={s.storyLabel}>New</Text></TouchableOpacity>
+          </ScrollView>
+          <View style={s.feedTabs}>
+            {[['posts', '▦ Posts'], ['reels', '▶ Reels'], ['saved', '🔖 Saved']].map(([key, label]) => (
+              <TouchableOpacity key={key} onPress={() => setProfileTab(key)} style={[s.feedTab, profileTab === key && s.feedTabOn]}>
+                <Text style={[s.feedTabText, profileTab === key && s.feedTabTextOn]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {profileTab === 'reels' ? (
+            <View style={s.grid}>
+              {me.reels.map((r) => (
+                <TouchableOpacity key={r.id} style={[s.gridTile, { backgroundColor: r.color }]} onPress={() => setTab('reels')}>
+                  <Text style={s.gridPlay}>▶</Text><Text style={s.gridCaption}>{r.caption}{r.sample ? ' · SAMPLE' : ''}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : profileTab === 'saved' ? (
+            me.posts.filter((p) => (me.saved || []).includes(p.id)).length
+              ? me.posts.filter((p) => (me.saved || []).includes(p.id)).map((p) => <PostCard key={p.id} p={p} />)
+              : <Text style={s.muted}>No saved posts yet.</Text>
+          ) : (
+            <View>
+              <View style={s.grid}>
+                {me.posts.filter((p) => !p.sample).map((p) => (
+                  <View key={p.id} style={[s.gridTile, { backgroundColor: me.profile.color }]}>
+                    <Text style={s.gridCaption}>{p.text || 'Photo post'}</Text>
+                    <Text style={s.gridCaption}>♥ {p.likes.length} · 💬 {p.comments.length}</Text>
+                  </View>
+                ))}
+              </View>
+              {me.posts.filter((p) => !p.sample).map((p) => <PostCard key={p.id} p={p} />)}
+            </View>
+          )}
+          <View style={s.card}>
+            <Text style={s.bold}>Languages — not just JavaScript</Text>
+            {[
+              ['TypeScript', 'Website (website/ts/, compiled to JS) — live'],
+              ['Python', 'Backend API option (backend-python/) — connect on website Languages page'],
+              ['Kotlin', 'Android layer (languages/kotlin/) — feed, Kids Safety, API client'],
+              ['Swift', 'iOS layer (languages/swift/) — feed, Kids Safety, API client'],
+              ['Scala + Java', 'Timeline service (languages/scala-java/)'],
+              ['C++', 'Feed ranking (languages/cpp/) — compiled + tested'],
+              ['PHP / Hack', 'Web tier service (languages/php-hack/)'],
+              ['GraphQL', 'API schema (languages/graphql/)'],
+              ['JavaScript', 'This Expo app + Node backend (backend/)'],
+            ].map(([name, part]) => (
+              <Text key={name} style={s.comment}><Text style={s.bold}>{name}</Text> — {part}</Text>
+            ))}
+            <Text style={s.muted}>Full list + backend connect: Languages page on the website.</Text>
+          </View>
         </ScrollView>
       )}
 
@@ -341,4 +413,14 @@ const s = StyleSheet.create({
   navIcon: { color: '#a8a29e', fontSize: 21 },
   navLabel: { color: '#a8a29e', fontSize: 11, fontWeight: '700' },
   navOn: { color: '#f97316' },
+  feedTabs: { flexDirection: 'row', gap: 26, borderBottomWidth: 1, borderBottomColor: '#262626', marginBottom: 8 },
+  feedTab: { paddingVertical: 11 },
+  feedTabOn: { borderBottomWidth: 3, borderBottomColor: '#f97316' },
+  feedTabText: { color: '#a8a8a8', fontWeight: '800', fontSize: 16 },
+  feedTabTextOn: { color: '#f5f5f5' },
+  likeLine: { color: '#f5f5f5', fontWeight: '800', fontSize: 14, marginTop: 4 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 3, marginVertical: 12 },
+  gridTile: { width: '32.5%', aspectRatio: 1, borderRadius: 4, padding: 10, justifyContent: 'flex-end' },
+  gridPlay: { color: '#fff', fontSize: 36, textAlign: 'center' },
+  gridCaption: { color: '#fff', fontSize: 11, fontWeight: '700', lineHeight: 15 },
 });

@@ -1,0 +1,777 @@
+/* Rowdy Social website — TypeScript source (original code).
+   `npm run build:website` compiles website/ts/*.ts to website/js/*.js;
+   the pages load the compiled JS. Device-local data (localStorage),
+   with an optional backend API connection (Languages page).
+   Sample posts are labelled SAMPLE. They are not real users. */
+
+type AppMode = 'kids' | 'adult';
+interface AppProfile { name: string; handle: string; bio: string; color: string; isPrivate: boolean; }
+interface AppComment { id: string; author: string; text: string; createdAt: number; }
+interface AppPost { id: string; mode: AppMode; author: string; text: string; photo: string | null;
+  tags: string[]; likes: string[]; reposts?: string[]; comments: AppComment[];
+  createdAt: number; sample: boolean; }
+interface AppStory { id: string; author: string; text: string; color: string; createdAt: number; sample: boolean; }
+interface AppReel { id: string; author: string; caption: string; color1: string; color2: string;
+  videoUrl?: string | null; likes: string[]; comments: AppComment[]; sample: boolean; createdAt: number; }
+interface AppThread { id: string; to: string; messages: { from: string; text: string; createdAt: number }[]; }
+interface ModeData { profile: AppProfile; following: string[]; saved: string[]; posts: AppPost[];
+  stories: AppStory[]; reels: AppReel[]; threads: AppThread[]; }
+interface Parental { pinHash: string | null; approvedContacts: string[]; commentsOn: boolean; screenMinutes: number; }
+interface Db { mode: AppMode; adult: ModeData; kids: ModeData; parental: Parental; kidsStartedAt: number | null; }
+interface RowdyCoreApi {
+  MAX_POST_CHARS: number; MAX_COMMENT_CHARS: number; MAX_STORY_CHARS: number; MAX_REEL_CAPTION: number;
+  cleanText(s: unknown, max?: number): string;
+  containsBlocked(text: unknown): string[];
+  canDM(ctx: object, to: string): { ok: boolean; reason: string };
+  canFollow(ctx: object, handle: string): { ok: boolean; reason: string };
+  canComment(ctx: object): { ok: boolean; reason: string };
+  makeId(prefix: string, now?: number): string;
+  newPost(mode: AppMode, author: string, text: unknown, photo: string | null):
+    { ok: boolean; reason?: string; post?: AppPost };
+  toggleLike(post: AppPost | AppReel, handle: string): number;
+  toggleRepost(post: AppPost, handle: string): number;
+  addComment(post: AppPost | AppReel, mode: AppMode, author: string, text: unknown):
+    { ok: boolean; reason?: string; comment?: AppComment };
+  feedForMode(posts: AppPost[], mode: AppMode, query?: string): AppPost[];
+  hashPin(pin: unknown): string;
+  checkPin(pin: unknown, stored: string | null): boolean;
+  screenTimeLeft(startedAt: number, limit: number): { limited: boolean; leftMinutes: number | null; over: boolean };
+}
+
+/* DOM helpers used loosely in this UI code. */
+interface Element {
+  onclick: ((e: MouseEvent) => void) | null;
+  ondblclick: ((e: MouseEvent) => void) | null;
+  onsubmit: ((e: Event) => void) | null;
+  oninput: ((e: Event) => void) | null;
+  onchange: ((e: Event) => void) | null;
+  value: string; checked: boolean; src: string; hidden: boolean; files: FileList | null;
+  offsetWidth: number; selectionStart: number | null;
+  focus(): void; setSelectionRange(start: number, end: number): void;
+}
+
+(function (): void {
+  'use strict';
+  var C: RowdyCoreApi = (window as unknown as { RowdyCore: RowdyCoreApi }).RowdyCore;
+  var KEY = 'rowdySocial.v1';
+
+  function svgArt(title: string, sub: string, c1: string, c2: string): string {
+    var svg = "<svg xmlns='http://www.w3.org/2000/svg' width='900' height='900'>" +
+      "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>" +
+      "<stop offset='0' stop-color='" + c1 + "'/><stop offset='1' stop-color='" + c2 + "'/></linearGradient></defs>" +
+      "<rect width='900' height='900' fill='url(#g)'/>" +
+      "<circle cx='720' cy='180' r='90' fill='rgba(255,255,255,.85)'/>" +
+      "<path d='M0 700 L260 420 L430 620 L620 380 L900 680 L900 900 L0 900 Z' fill='rgba(0,0,0,.35)'/>" +
+      "<text x='60' y='150' font-family='Arial' font-size='72' font-weight='bold' fill='white'>" + title + "</text>" +
+      "<text x='60' y='215' font-family='Arial' font-size='36' fill='rgba(255,255,255,.9)'>" + sub + "</text>" +
+      "<text x='60' y='840' font-family='Arial' font-size='30' fill='rgba(255,255,255,.85)'>SAMPLE PHOTO</text></svg>";
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
+  function sampleData(mode: AppMode): ModeData {
+    var now = Date.now();
+    if (mode === 'kids') return {
+      profile: { name: 'My Kid Profile', handle: '@mykid', bio: 'Kids Safe mode. Private by default.', color: '#22c55e', isPrivate: true },
+      following: [], saved: [], posts: [
+        { id: 'sample_k1', mode: 'kids', author: 'Rowdy Team (sample)', text: 'Welcome to Kids Safe! Post a drawing, a pet photo, or a kind word. #kindness #kidsafe', photo: svgArt('Kids Safe', 'Kind posts only', '#16a34a', '#0ea5e9'), tags: ['#kindness', '#kidsafe'], likes: [], comments: [], createdAt: now - 3600e3, sample: true },
+        { id: 'sample_k2', mode: 'kids', author: 'Rowdy Team (sample)', text: 'Story time: tap a story circle at the top, then make your own story. #stories', photo: svgArt('Story Time', 'Tap the circles', '#f59e0b', '#ec4899'), tags: ['#stories'], likes: [], comments: [], createdAt: now - 7200e3, sample: true }
+      ],
+      stories: [{ id: 'sample_ks1', author: 'Rowdy Team (sample)', text: 'Be kind today!', color: '#16a34a', createdAt: now - 1800e3, sample: true }],
+      reels: [{ id: 'sample_kr1', author: 'Rowdy Team (sample)', caption: 'Sample reel: mountain sunrise (add your own video in Create)', color1: '#16a34a', color2: '#0ea5e9', likes: [], comments: [], sample: true, createdAt: now - 5400e3 }],
+      threads: []
+    };
+    return {
+      profile: { name: 'My Profile', handle: '@me', bio: 'Rowdy Social — photos + short posts.', color: '#f97316', isPrivate: false },
+      following: [], saved: [], posts: [
+        { id: 'sample_a1', mode: 'adult', author: 'Rowdy Team (sample)', text: 'Welcome to Rowdy Social: photo posts like Instagram, short text posts like X, one feed. #rowdy #trucks', photo: svgArt('Rowdy Social', 'Welcome', '#f97316', '#dc2626'), tags: ['#rowdy', '#trucks'], likes: [], comments: [], createdAt: now - 3600e3, sample: true },
+        { id: 'sample_a2', mode: 'adult', author: 'Rowdy Team (sample)', text: 'Text-only posts work too. 500 characters, hashtags, likes and comments. What are you building today? #buildinpublic', photo: null, tags: ['#buildinpublic'], likes: [], comments: [], createdAt: now - 7200e3, sample: true },
+        { id: 'sample_a3', mode: 'adult', author: 'Rowdy Team (sample)', text: 'Reels are vertical video. Open Reels, or add your own video file in Create. #reels', photo: svgArt('Reels', 'Vertical video', '#7c3aed', '#db2777'), tags: ['#reels'], likes: [], comments: [], createdAt: now - 10800e3, sample: true }
+      ],
+      stories: [
+        { id: 'sample_as1', author: 'Rowdy Team (sample)', text: 'New here? Tap Create!', color: '#f97316', createdAt: now - 1800e3, sample: true },
+        { id: 'sample_as2', author: 'Rowdy Team (sample)', text: 'Kids Safe is separate + parent controlled.', color: '#16a34a', createdAt: now - 2700e3, sample: true }
+      ],
+      reels: [
+        { id: 'sample_ar1', author: 'Rowdy Team (sample)', caption: 'Sample reel: sunset drive. Add your own video in Create. #reels', color1: '#f97316', color2: '#7c3aed', likes: [], comments: [], sample: true, createdAt: now - 5400e3 },
+        { id: 'sample_ar2', author: 'Rowdy Team (sample)', caption: 'Sample reel: city lights. Like and comment work on reels too.', color1: '#0ea5e9', color2: '#111827', likes: [], comments: [], sample: true, createdAt: now - 9000e3 }
+      ],
+      threads: []
+    };
+  }
+
+  function load(): Db {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) { /* fresh start below */ }
+    return { mode: 'adult', adult: sampleData('adult'), kids: sampleData('kids'),
+      parental: { pinHash: null, approvedContacts: [], commentsOn: true, screenMinutes: 0 },
+      kidsStartedAt: null };
+  }
+  var db: Db = load();
+  ['adult','kids'].forEach(function(m){ if(!db[m].saved) db[m].saved=[]; if(!db[m].following) db[m].following=[]; });
+  var feedTab: string = 'foryou', profileTab: string = 'posts';
+  // Deep link into Kids Safe only (leaving still needs the parent PIN).
+  if (/[?&]mode=kids/.test(location.search) && db.mode !== 'kids') {
+    db.mode = 'kids'; db.kidsStartedAt = Date.now();
+  }
+  function save(): void { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Storage full — photo too big?'); } }
+  function me(): ModeData { return db[db.mode]; }
+  function ctx() {
+    return { mode: db.mode, approvedContacts: db.parental.approvedContacts,
+      commentsOn: db.parental.commentsOn };
+  }
+  function esc(s: unknown): string {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+  function ago(ts: number): string {
+    var m = Math.max(1, Math.round((Date.now() - ts) / 60000));
+    if (m < 60) return m + 'm';
+    if (m < 1440) return Math.round(m / 60) + 'h';
+    return Math.round(m / 1440) + 'd';
+  }
+  function toast(msg: string): void {
+    var t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.className = 'show';
+    setTimeout(function () { t.className = ''; }, 3400);
+  }
+  function avatar(name: string, color?: string, size?: number): string {
+    var initial = esc(String(name || '?').trim().charAt(0).toUpperCase() || '?');
+    return '<span class="avatar" style="background:' + esc(color || '#f97316') +
+      ';width:' + (size || 42) + 'px;height:' + (size || 42) + 'px;font-size:' +
+      Math.round((size || 42) * 0.45) + 'px">' + initial + '</span>';
+  }
+
+  /* ---------- chrome: sidebar / topbar / bottom nav / mode switch ---------- */
+  var PAGES: [string, string, string][] = [
+    ['index.html', 'Home', '⌂'], ['explore.html', 'Explore', '◎'],
+    ['reels.html', 'Reels', '▶'], ['create.html', 'Create', '＋'],
+    ['messages.html', 'Messages', '✉'], ['profile.html', 'Profile', '◉'],
+    ['safety.html', 'Kids + Parents', '🛡'], ['about.html', 'About', 'ℹ'],
+    ['contact.html', 'Contact', '✆'],
+    ['languages.html', 'Languages', '⌘']
+  ];
+  function chrome(): void {
+    var here = location.pathname.split('/').pop() || 'index.html';
+    /* Rowdy Social logo is Home — no duplicate Home link in the sidebar.
+       The mobile bottom bar keeps just the ⌂ home icon (PAGES[0]). */
+    var nav = PAGES.slice(1).map(function (p) {
+      return '<a class="navlink' + (p[0] === here ? ' active' : '') + '" href="' + p[0] + '">' +
+        '<span class="navicon">' + p[2] + '</span>' + p[1] + '</a>';
+    }).join('');
+    var side = document.getElementById('sidebar');
+    var notifCount = me().posts.reduce(function(n,x){return n+x.likes.length+x.comments.length;},0);
+    var badges = {'messages.html': me().threads.length, 'reels.html': me().reels.length};
+    nav = PAGES.slice(1).map(function (p) {
+      return '<a class="navlink' + (p[0] === here ? ' active' : '') + '" href="' + p[0] + '">' +
+        '<span class="navicon">' + p[2] + '</span><span class="navlabel">' + p[1] + '</span>' +
+        (badges[p[0]] ? '<span class="navbadge">' + badges[p[0]] + '</span>' : '') + '</a>';
+    }).join('');
+    if (side) side.innerHTML =
+      '<a class="logo" href="index.html" aria-label="Rowdy Social — home" title="Rowdy Social — home"><span class="logobadge">R</span> Rowdy Social</a>' +
+      '<div class="modebox" role="group" aria-label="Mode">' +
+      '<button id="modeAdult" class="modebtn' + (db.mode === 'adult' ? ' on' : '') + '">Adult</button>' +
+      '<button id="modeKids" class="modebtn kids' + (db.mode === 'kids' ? ' on' : '') + '">Kids Safe</button></div>' +
+      '<div class="sideactions"><a class="sideicon" href="explore.html" aria-label="Search">⌕<span>Search</span></a>' +
+      '<button class="sideicon" id="notifBtn" aria-label="Notifications">♡<span>Activity</span>' +
+      (notifCount ? '<b class="navbadge">' + notifCount + '</b>' : '') + '</button>' +
+      '<a class="sideicon" href="messages.html" aria-label="Messages">✉<span>Messages</span></a></div>' +
+      '<nav>' + nav + '</nav>' +
+      '<a class="createcta" href="create.html">＋ Create post</a>' +
+      '<div id="notifPanel" class="notifpanel" hidden><strong>Activity</strong>' +
+      (notifCount ? me().posts.filter(function(x){return x.likes.length||x.comments.length;}).map(function(x){
+        return '<p>♥ ' + x.likes.length + ' · 💬 ' + x.comments.length + ' on “' + esc(x.text.slice(0,42)) + '”</p>';}).join('')
+        : '<p class="hint">Likes and comments on your posts show here.</p>') + '</div>' +
+      '<a class="sideprofile" href="profile.html">' + avatar(me().profile.name, me().profile.color, 40) +
+      '<div><strong>' + esc(me().profile.name) + '</strong><br><small>' + esc(me().profile.handle) +
+      (me().profile.isPrivate ? ' · Private' : '') + '</small></div><span class="sidechev">›</span></a>' +
+      '<p class="sidefoot">About · Kids + Parents · Contact<br>© Rowdy Social by Jayden Imel</p>';
+    var nb=document.getElementById('notifBtn');
+    if(nb) nb.onclick=function(){ var pn=document.getElementById('notifPanel'); pn.hidden=!pn.hidden; };
+    var layout = document.querySelector('.layout');
+    if (layout) {
+      var oldRail=document.getElementById('rightrail'); if(oldRail) oldRail.remove();
+      var rail = document.createElement('aside'); rail.id = 'rightrail';
+      var tagCounts={}; me().posts.forEach(function(x){(x.tags||[]).forEach(function(t){tagCounts[t]=(tagCounts[t]||0)+1;});});
+      var trending=Object.keys(tagCounts).sort(function(a,b){return tagCounts[b]-tagCounts[a];}).slice(0,5);
+      rail.innerHTML = '<div class="railprofile">' + avatar(me().profile.name, me().profile.color, 48) +
+        '<div><strong>' + esc(me().profile.handle.replace('@','')) + '</strong><br><small>' + esc(me().profile.name) + '</small></div>' +
+        '<a href="profile.html">Profile</a></div>' +
+        '<div class="railstats"><span><strong>'+me().posts.filter(function(x){return !x.sample;}).length+'</strong> posts</span>' +
+        '<span><strong>'+me().following.length+'</strong> following</span><span><strong>'+me().saved.length+'</strong> saved</span></div>' +
+        '<div class="railhead"><span>Suggested for you</span><a href="explore.html">See all</a></div>' +
+        '<div class="railrow">' + avatar('Rowdy Team', '#64748b', 44) +
+        '<div><strong>rowdyteam</strong><br><small>Sample · not a real user</small></div><a href="explore.html">Explore</a></div>' +
+        '<div class="railrow">' + avatar('Kids Safe', '#16a34a', 44) +
+        '<div><strong>kidssafe</strong><br><small>Parent controls + safety</small></div><a href="safety.html">Open</a></div>' +
+        '<div class="railhead"><span>Trending</span><a href="explore.html">Explore</a></div>' +
+        (trending.length?trending.map(function(t,i){return '<a class="trendrow" href="explore.html"><span>'+(i+1)+'</span><div><strong>'+esc(t)+'</strong><small>'+tagCounts[t]+' post'+(tagCounts[t]>1?'s':'')+' on this device</small></div></a>';}).join(''):'<p class="hint">Add #hashtags to trend here.</p>') +
+        '<p class="railnote">' + (db.mode === 'kids'
+          ? 'Kids Safe: private, parent-approved contacts only, no stranger messages.'
+          : 'Share photos, stories and short posts.') +
+        '<br><br>About · Kids + Parents · Contact<br>© Rowdy Social by Jayden Imel</p>';
+      layout.appendChild(rail);
+    }
+    var bottom = document.getElementById('bottomnav');
+    if (bottom) bottom.innerHTML = [PAGES[0], PAGES[1], PAGES[3], PAGES[2], PAGES[5]].map(function (p) {
+      return '<a class="' + (p[0] === here ? 'active' : '') + '" href="' + p[0] +
+        '" aria-label="' + p[1] + '"><span>' + p[2] + '</span></a>';
+    }).join('');
+    var ma = document.getElementById('modeAdult'), mk = document.getElementById('modeKids');
+    if (mk) mk.onclick = function () { setMode('kids'); };
+    if (ma) ma.onclick = function () { setMode('adult'); };
+    screenTimeCheck();
+  }
+  function setMode(next: AppMode): void {
+    if (next === db.mode) return;
+    if (db.mode === 'kids' && next === 'adult' && db.parental.pinHash) {
+      var pin = prompt('Parent PIN to leave Kids Safe:');
+      if (!C.checkPin(pin || '', db.parental.pinHash)) { toast('Wrong PIN. Still in Kids Safe.'); return; }
+    }
+    db.mode = next;
+    if (next === 'kids') db.kidsStartedAt = Date.now();
+    save(); location.reload();
+  }
+  function screenTimeCheck(): void {
+    if (db.mode !== 'kids' || !db.parental.screenMinutes || !db.kidsStartedAt) return;
+    var left = C.screenTimeLeft(db.kidsStartedAt, db.parental.screenMinutes);
+    var bar = document.getElementById('screentime');
+    if (bar) bar.textContent = left.over
+      ? 'Screen time is up. Ask a parent to add more time in Kids + Parents.'
+      : 'Kids Safe screen time left: about ' + left.leftMinutes + ' min';
+    if (bar) bar.style.display = 'block';
+  }
+
+  /* ---------- posts ---------- */
+  function postCard(p: AppPost): string {
+    var liked = p.likes.indexOf(me().profile.handle) !== -1;
+    var following = me().following.indexOf(p.author) !== -1;
+    var comments = p.comments.map(function (c) {
+      return '<div class="comment"><strong>' + esc(c.author) + '</strong> ' + esc(c.text) + '</div>';
+    }).join('');
+    return '<article class="post" data-id="' + p.id + '">' +
+      '<header>' + avatar(p.author, p.sample ? '#64748b' : me().profile.color) +
+      '<div class="who"><strong>' + esc(p.author) + '</strong>' +
+      (p.sample ? ' <span class="samplebadge">SAMPLE</span>' : '') +
+      '<br><small>' + ago(p.createdAt) + ' ago · ' + (p.mode === 'kids' ? 'Kids Safe' : 'Adult') + '</small></div>' +
+      (p.author !== me().profile.name
+        ? '<button class="btn small ghost followbtn" data-author="' + esc(p.author) + '">' +
+          (following ? 'Following' : 'Follow') + '</button>' : '') +
+      '</header>' +
+      (p.photo ? '<div class="photowrap" title="Double-tap to like"><img class="postphoto" alt="Post photo" src="' + p.photo + '"><span class="heartburst">♥</span><span class="photodots"><i class="on"></i><i></i><i></i></span></div>' : '') +
+      '<div class="postbody"><p class="likeline">' + (p.likes.length ? p.likes.length + ' like' + (p.likes.length>1?'s':'') : 'Be the first to like') + '</p><p class="posttext"><strong>' + esc(p.author.replace(' (sample)','')) + '</strong> ' + esc(p.text).replace(/(#[\w]+)/g,'<a class="hashtag" href="explore.html">$1</a>') + '</p>' +
+      '<div class="actions">' +
+      '<button class="act likebtn' + (liked ? ' liked' : '') + '">♥ <span>' + p.likes.length + '</span></button>' +
+      '<button class="act commentfocus">💬 <span>' + p.comments.length + '</span></button>' +
+      '<button class="act repostbtn' + ((p.reposts||[]).indexOf(me().profile.handle)!==-1?' liked':'') + '">🔁 <span>' + (p.reposts||[]).length + '</span></button>' +
+      '<button class="act sharebtn">↗</button><button class="act savebtn'+(me().saved.indexOf(p.id)!==-1?' liked':'')+'" aria-label="Save post">'+(me().saved.indexOf(p.id)!==-1?'🔖':'♡ Save')+'</button>' +
+      (p.sample ? '' : '<button class="act deletebtn">Delete</button>') +
+      '</div><div class="comments">' + comments + '</div>' +
+      '<form class="commentform"><input maxlength="' + C.MAX_COMMENT_CHARS +
+      '" placeholder="Add a kind comment…" aria-label="Add a comment">' +
+      '<button class="btn small">Post</button></form></div></article>';
+  }
+  function wirePosts(root: HTMLElement): void {
+    root.querySelectorAll('.post').forEach(function (card) {
+      var id = card.getAttribute('data-id');
+      function find() { return me().posts.filter(function (p) { return p.id === id; })[0]; }
+      var like = card.querySelector('.likebtn');
+      if (like) like.onclick = function () {
+        var p = find(); C.toggleLike(p, me().profile.handle); save(); render();
+      };
+      var repost = card.querySelector('.repostbtn');
+      if (repost) repost.onclick = function () {
+        C.toggleRepost(find(), me().profile.handle); save(); render();
+        toast('Repost updated.');
+      };
+      var saveBtn = card.querySelector('.savebtn');
+      if (saveBtn) saveBtn.onclick = function () {
+        var i = me().saved.indexOf(id);
+        if (i === -1) { me().saved.push(id); toast('Saved to your profile.'); }
+        else { me().saved.splice(i, 1); toast('Removed from saved.'); }
+        save(); render();
+      };
+      var wrap = card.querySelector('.photowrap');
+      if (wrap) wrap.ondblclick = function () {
+        wrap.classList.remove('burst'); void wrap.offsetWidth; wrap.classList.add('burst');
+        var p2 = find();
+        if (p2.likes.indexOf(me().profile.handle) === -1) { C.toggleLike(p2, me().profile.handle); save(); setTimeout(render, 450); }
+      };
+      var share = card.querySelector('.sharebtn');
+      if (share) share.onclick = function () {
+        var p = find(), text = p.author + ': ' + p.text;
+        if (navigator.share) navigator.share({ title: 'Rowdy Social', text: text }).catch(function () {});
+        else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast('Copied to share.'); });
+        else toast(text);
+      };
+      var del = card.querySelector('.deletebtn');
+      if (del) del.onclick = function () {
+        me().posts = me().posts.filter(function (p) { return p.id !== id; }); save(); render(); toast('Post deleted.');
+      };
+      var fol = card.querySelector('.followbtn');
+      if (fol) fol.onclick = function () {
+        var author = fol.getAttribute('data-author');
+        var i = me().following.indexOf(author);
+        if (i !== -1) { me().following.splice(i, 1); save(); render(); return; }
+        var check = C.canFollow(ctx(), author);
+        if (!check.ok) { toast(check.reason); return; }
+        me().following.push(author); save(); render(); toast('Following ' + author);
+      };
+      var form = card.querySelector('.commentform');
+      if (form) form.onsubmit = function (e) {
+        e.preventDefault();
+        var gate = C.canComment(ctx());
+        if (!gate.ok) { toast(gate.reason); return; }
+        var input = form.querySelector('input');
+        var r = C.addComment(find(), db.mode, me().profile.name, input.value);
+        if (!r.ok) { toast(r.reason); return; }
+        save(); render();
+      };
+      var cf = card.querySelector('.commentfocus');
+      if (cf) cf.onclick = function () { var i = card.querySelector('.commentform input'); if (i) i.focus(); };
+    });
+  }
+
+  /* ---------- stories ---------- */
+  function storiesRow(): string {
+    var items = me().stories.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
+    return '<div class="stories">' +
+      '<button class="story addstory" id="addStory"><span class="ring add">'+esc(me().profile.name.charAt(0))+'<b class="addbadge">＋</b></span><small>Your story</small></button>' +
+      items.map(function (s, i) {
+        return '<button class="story" data-story="' + i + '"><span class="ring" style="background:' +
+          esc(s.color) + '">' + esc(s.author.charAt(0)) + '</span><small>' +
+          esc(s.author.replace(' (sample)', '')) + (s.sample ? ' · sample' : '') + '</small></button>';
+      }).join('') + '</div>';
+  }
+  function wireStories(root: HTMLElement): void {
+    var add = root.querySelector('#addStory');
+    if (add) add.onclick = function () {
+      var text = prompt('Your story text (max ' + C.MAX_STORY_CHARS + ' characters):');
+      if (!text) return;
+      if (db.mode === 'kids' && C.containsBlocked(text).length) { toast('Kids Safe blocked some words.'); return; }
+      me().stories.unshift({ id: C.makeId('story'), author: me().profile.name,
+        text: C.cleanText(text, C.MAX_STORY_CHARS), color: me().profile.color,
+        createdAt: Date.now(), sample: false });
+      save(); render(); toast('Story posted for 24 hours (on this device).');
+    };
+    root.querySelectorAll('[data-story]').forEach(function (btn) {
+      btn.onclick = function () { openStory(parseInt(btn.getAttribute('data-story'), 10)); };
+    });
+  }
+  function openStory(index: number): void {
+    var items = me().stories.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
+    var s = items[index]; if (!s) return;
+    var old = document.getElementById('storyviewer'); if (old) old.remove();
+    var v = document.createElement('div'); v.id = 'storyviewer';
+    v.innerHTML = '<div class="storycard" style="background:' + esc(s.color) + '">' +
+      '<div class="storysegments">' + items.map(function (_, i) {
+        return '<span class="seg' + (i < index ? ' done' : i === index ? ' now' : '') + '"><i></i></span>';
+      }).join('') + '</div>' +
+      '<header>' + avatar(s.author, 'rgba(0,0,0,.35)', 36) + '<strong>' + esc(s.author) + '</strong>' +
+      (s.sample ? ' <span class="samplebadge">SAMPLE</span>' : '') +
+      '<button id="storyClose" aria-label="Close story">✕</button></header>' +
+      '<p>' + esc(s.text) + '</p><small>' + ago(s.createdAt) + ' ago</small></div>';
+    document.body.appendChild(v);
+    var timer = setTimeout(function () { v.remove(); if (index + 1 < items.length) openStory(index + 1); }, 4000);
+    v.querySelector('#storyClose').onclick = function () { clearTimeout(timer); v.remove(); };
+    v.querySelector('.storycard').onclick = function (e) {
+      if ((e.target as HTMLElement).id === 'storyClose') return;
+      clearTimeout(timer);
+      var rect = v.querySelector('.storycard').getBoundingClientRect();
+      var next = (e.clientX - rect.left) > rect.width * 0.35 ? index + 1 : index - 1;
+      v.remove();
+      if (next >= 0 && next < items.length) openStory(next);
+    };
+    v.onclick = function (e) { if (e.target === v) { clearTimeout(timer); v.remove(); } };
+  }
+
+  /* ---------- pages ---------- */
+  var page = document.body.getAttribute('data-page') || 'home';
+  var main = document.getElementById('main') as HTMLElement;
+
+  function composerHTML(): string {
+    return '<section class="composer"><form id="composer"><div class="composerhead">' +
+      avatar(me().profile.name, me().profile.color, 36) +
+      '<textarea id="postText" maxlength="' + C.MAX_POST_CHARS +
+      '" rows="1" placeholder="' + (db.mode === 'kids'
+        ? 'Share something kind… (no links, no personal info)'
+        : 'What is happening? Add #hashtags…') + '"></textarea></div>' +
+      '<div class="composerrow"><label class="btn ghost small">📷 Photo<input type="file" id="postPhoto" accept="image/*" hidden></label>' +
+      '<span id="photoName" class="hint"></span><span class="hint" id="charCount">0/' + C.MAX_POST_CHARS + '</span>' +
+      '<button class="btn">Post</button></div><img id="photoPreview" class="preview" alt="" hidden></form></section>';
+  }
+  function wireComposer(root: HTMLElement): void {
+    var form = root.querySelector('#composer'); if (!form) return;
+    var photoData = null;
+    var text = form.querySelector('#postText'), count = form.querySelector('#charCount');
+    text.oninput = function () { count.textContent = text.value.length + '/' + C.MAX_POST_CHARS; };
+    form.querySelector('#postPhoto').onchange = function (e) {
+      var f = (e.target as HTMLInputElement).files![0]; if (!f) return;
+      form.querySelector('#photoName').textContent = f.name;
+      var reader = new FileReader();
+      reader.onload = function () {
+        photoData = reader.result;
+        var img = form.querySelector('#photoPreview'); img.src = photoData; img.hidden = false;
+      };
+      reader.readAsDataURL(f);
+    };
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      var r = C.newPost(db.mode, me().profile.name, text.value, photoData);
+      if (!r.ok) { toast(r.reason); return; }
+      me().posts.unshift(r.post); save(); syncPostToBackend(r.post);
+      toast('Posted to ' + (db.mode === 'kids' ? 'Kids Safe' : 'Adult') + ' feed.');
+      if (page === 'create') location.href = 'index.html'; else render();
+    };
+  }
+
+  function renderHome(): void {
+    var q = (document.getElementById('feedSearch') || {}).value || '';
+    var posts = C.feedForMode(me().posts, db.mode, q);
+    if (feedTab === 'following') posts = posts.filter(function(p){ return me().following.indexOf(p.author)!==-1 || p.author===me().profile.name; });
+    if (feedTab === 'saved') posts = posts.filter(function(p){ return me().saved.indexOf(p.id)!==-1; });
+    main.innerHTML = '<div id="screentime" class="banner" style="display:none"></div>' +
+      '<div class="feedtabs" role="tablist">' +
+      [['foryou','For you'],['following','Following'],['saved','Saved']].map(function(t){
+        return '<button role="tab" data-feedtab="'+t[0]+'" class="'+(feedTab===t[0]?'on':'')+'">'+t[1]+'</button>';}).join('') + '</div>' +
+      storiesRow() + composerHTML() +
+      '<input id="feedSearch" class="search" placeholder="Search posts, people, #hashtags…" value="' + esc(q) + '">' +
+      (posts.length ? posts.map(postCard).join('')
+        : '<section class="card empty">'+(feedTab==='saved'?'No saved posts yet — tap Save on a post.':feedTab==='following'?'Follow someone and their posts show here.':'No posts match. Create the first one above.')+'</section>');
+    main.querySelectorAll('[data-feedtab]').forEach(function(b){ b.onclick=function(){ feedTab=b.getAttribute('data-feedtab'); renderHome(); }; });
+    wireStories(main); wireComposer(main); wirePosts(main);
+    var search = document.getElementById('feedSearch');
+    search.oninput = function () {
+      var v = search.value, pos = search.selectionStart;
+      renderHome();
+      var s2 = document.getElementById('feedSearch'); s2.focus(); s2.setSelectionRange(pos, pos);
+    };
+    screenTimeCheck();
+  }
+
+  function renderExplore(): void {
+    var tags = {};
+    me().posts.forEach(function (p) { (p.tags || []).forEach(function (t) { tags[t] = (tags[t] || 0) + 1; }); });
+    var grid = me().posts.filter(function (p) { return p.photo; });
+    main.innerHTML = '<h1>Explore</h1><p class="sub">' +
+      (db.mode === 'kids' ? 'Kids Safe explore: only kid-safe sample + your posts. No outside links.'
+        : 'Trending hashtags and photo posts from this device.') + '</p>' +
+      '<div class="tagrow">' + (Object.keys(tags).length
+        ? Object.keys(tags).sort().map(function (t) {
+            return '<button class="tag" data-tag="' + esc(t) + '">' + esc(t) + ' · ' + tags[t] + '</button>';
+          }).join('') : '<span class="hint">No hashtags yet — add #tags to a post.</span>') + '</div>' +
+      '<div class="exploregrid">' + grid.map(function (p, i) {
+        return '<figure class="tile'+(i%5===0?' tall':'')+'"><img alt="Explore photo" src="' + p.photo + '">' +
+          '<figcaption><span class="tileoverlay">♥ ' + p.likes.length + ' &nbsp; 💬 ' + p.comments.length + '</span>' +
+          '<strong>' + esc(p.author) + '</strong>' + (p.sample ? ' · SAMPLE' : '') + '<br>' + esc(p.text.slice(0, 80)) + '</figcaption></figure>';
+      }).join('') + '</div><div id="exploreFeed"></div>';
+    main.querySelectorAll('[data-tag]').forEach(function (b) {
+      b.onclick = function () {
+        var posts = C.feedForMode(me().posts, db.mode, b.getAttribute('data-tag'));
+        var box = document.getElementById('exploreFeed');
+        box.innerHTML = '<h2>' + esc(b.getAttribute('data-tag')) + '</h2>' + posts.map(postCard).join('');
+        wirePosts(box); box.scrollIntoView({ behavior: 'smooth' });
+      };
+    });
+  }
+
+  function renderReels(): void {
+    var reels = me().reels.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
+    main.innerHTML = '<h1>Reels</h1><p class="sub">Vertical short video. Sample reels are labelled; ' +
+      'add your own video file in <a href="create.html">Create</a>.</p><div class="reels">' +
+      reels.map(function (r) {
+        var liked = r.likes.indexOf(me().profile.handle) !== -1;
+        return '<section class="reel" data-id="' + r.id + '">' +
+          (r.videoUrl ? '<video src="' + r.videoUrl + '" controls loop playsinline></video>'
+            : '<div class="reelart" style="background:linear-gradient(160deg,' + esc(r.color1) + ',' + esc(r.color2) + ')">' +
+              '<span class="reelplay">▶</span><span class="reelsample">' + (r.sample ? 'SAMPLE REEL' : 'YOUR REEL') + '</span></div>') +
+          '<div class="reelmeta"><strong>' + esc(r.author) + '</strong>' +
+          (r.sample ? ' <span class="samplebadge">SAMPLE</span>' : '') +
+          '<p>' + esc(r.caption) + '</p>' +
+          '<div class="actions"><button class="act reellike' + (liked ? ' liked' : '') + '">♥ <span>' + r.likes.length + '</span></button>' +
+          '<span class="act">💬 ' + r.comments.length + '</span></div>' +
+          '<form class="reelcomment"><input maxlength="' + C.MAX_COMMENT_CHARS + '" placeholder="Comment on this reel…">' +
+          '<button class="btn small">Post</button></form>' +
+          r.comments.map(function (c) { return '<div class="comment"><strong>' + esc(c.author) + '</strong> ' + esc(c.text) + '</div>'; }).join('') +
+          '</div></section>';
+      }).join('') + '</div>';
+    main.querySelectorAll('.reel').forEach(function (card) {
+      var id = card.getAttribute('data-id');
+      function find() { return me().reels.filter(function (r) { return r.id === id; })[0]; }
+      card.querySelector('.reellike').onclick = function () {
+        C.toggleLike(find(), me().profile.handle); save(); renderReels();
+      };
+      card.querySelector('.reelcomment').onsubmit = function (e) {
+        e.preventDefault();
+        var gate = C.canComment(ctx()); if (!gate.ok) { toast(gate.reason); return; }
+        var r = C.addComment(find(), db.mode, me().profile.name, card.querySelector('input').value);
+        if (!r.ok) { toast(r.reason); return; }
+        save(); renderReels();
+      };
+    });
+  }
+
+  function renderCreate(): void {
+    main.innerHTML = '<h1>Create</h1><p class="sub">Post to the ' +
+      (db.mode === 'kids' ? 'Kids Safe' : 'Adult') + ' feed, add a story, or add a reel.</p>' +
+      composerHTML() +
+      '<section class="card"><h2>Story</h2><form id="storyForm">' +
+      '<input id="storyText" maxlength="' + C.MAX_STORY_CHARS + '" placeholder="Story text…">' +
+      '<button class="btn">Post story</button></form></section>' +
+      '<section class="card"><h2>Reel (vertical video)</h2><form id="reelForm">' +
+      '<input id="reelCaption" maxlength="' + C.MAX_REEL_CAPTION + '" placeholder="Reel caption #hashtags">' +
+      '<label class="btn ghost small">🎬 Video file<input type="file" id="reelVideo" accept="video/*" hidden></label>' +
+      '<span id="reelName" class="hint"></span><button class="btn">Post reel</button>' +
+      '<p class="hint">Your video plays this session from your file. Big videos are not stored in the browser — ' +
+      'hosted uploads need the Rowdy Social backend connected.</p></form></section>';
+    wireComposer(main);
+    document.getElementById('storyForm').onsubmit = function (e) {
+      e.preventDefault();
+      var text = document.getElementById('storyText').value;
+      if (db.mode === 'kids' && C.containsBlocked(text).length) { toast('Kids Safe blocked some words.'); return; }
+      if (!C.cleanText(text)) { toast('Write story text first.'); return; }
+      me().stories.unshift({ id: C.makeId('story'), author: me().profile.name,
+        text: C.cleanText(text, C.MAX_STORY_CHARS), color: me().profile.color, createdAt: Date.now(), sample: false });
+      save(); toast('Story posted.'); location.href = 'index.html';
+    };
+    var videoUrl = null;
+    document.getElementById('reelVideo').onchange = function (e) {
+      var f = (e.target as HTMLInputElement).files![0]; if (!f) return;
+      document.getElementById('reelName').textContent = f.name;
+      videoUrl = URL.createObjectURL(f);
+    };
+    document.getElementById('reelForm').onsubmit = function (e) {
+      e.preventDefault();
+      var caption = C.cleanText(document.getElementById('reelCaption').value, C.MAX_REEL_CAPTION);
+      if (!caption && !videoUrl) { toast('Add a caption or a video file.'); return; }
+      if (db.mode === 'kids' && C.containsBlocked(caption).length) { toast('Kids Safe blocked some words.'); return; }
+      me().reels.unshift({ id: C.makeId('reel'), author: me().profile.name,
+        caption: caption || 'My reel', color1: me().profile.color, color2: '#111827',
+        videoUrl: videoUrl, likes: [], comments: [], sample: false, createdAt: Date.now() });
+      save(); toast('Reel posted.'); location.href = 'reels.html';
+    };
+  }
+
+  function renderProfile(): void {
+    var p = me().profile;
+    var mine = me().posts.filter(function (x) { return !x.sample; });
+    var likes = mine.reduce(function (n, x) { return n + x.likes.length; }, 0);
+    main.innerHTML = '<section class="card profilehead">' + avatar(p.name, p.color, 84) +
+      '<div><h1>' + esc(p.name) + '</h1><p class="sub">' + esc(p.handle) +
+      (p.isPrivate ? ' · 🔒 Private' : ' · Public') + ' · ' + (db.mode === 'kids' ? 'Kids Safe' : 'Adult') + '</p>' +
+      '<p>' + esc(p.bio) + '</p><div class="stats"><span><strong>' + mine.length + '</strong> posts</span>' +
+      '<span><strong>' + me().following.length + '</strong> following</span>' +
+      '<span><strong>' + likes + '</strong> likes received</span></div></div></section>' +
+      '<section class="card"><h2>Edit profile</h2><form id="profileForm" class="formgrid">' +
+      '<label>Name<input id="pfName" value="' + esc(p.name) + '"></label>' +
+      '<label>Handle<input id="pfHandle" value="' + esc(p.handle) + '"></label>' +
+      '<label>Bio<input id="pfBio" value="' + esc(p.bio) + '"></label>' +
+      '<label>Color<input id="pfColor" type="color" value="' + esc(p.color) + '"></label>' +
+      '<label class="check"><input type="checkbox" id="pfPrivate"' + (p.isPrivate ? ' checked' : '') +
+      (db.mode === 'kids' ? ' disabled' : '') + '> Private account' +
+      (db.mode === 'kids' ? ' (always on in Kids Safe)' : '') + '</label>' +
+      '<button class="btn">Save profile</button></form>' +
+      '<p class="hint">Profile is saved on this device. Real accounts need the backend connected — no fake followers here.</p></section>' +
+      '<div class="highlights">' + me().stories.map(function(st){
+          return '<button class="highlight" data-hl="'+esc(st.text)+'"><span class="ring" style="background:'+esc(st.color)+'">'+esc(st.author.charAt(0))+'</span><small>'+esc(st.sample?'Sample':st.author)+'</small></button>';}).join('') +
+        '<a class="highlight" href="create.html"><span class="ring add">＋</span><small>New</small></a></div>' +
+      '<div class="profiletabs">' + [['posts','▦ Posts'],['reels','▶ Reels'],['saved','🔖 Saved']].map(function(t){
+          return '<button data-ptab="'+t[0]+'" class="'+(profileTab===t[0]?'on':'')+'">'+t[1]+'</button>';}).join('') + '</div>' +
+      (profileTab==='reels'
+        ? '<div class="profilegrid">' + me().reels.map(function(r){return '<a class="gridtile reel" href="reels.html" style="background:linear-gradient(160deg,'+esc(r.color1)+','+esc(r.color2)+')"><span>▶</span><small>'+esc(r.caption.slice(0,40))+(r.sample?' · SAMPLE':'')+'</small></a>';}).join('') + '</div>'
+        : profileTab==='saved'
+        ? (me().posts.filter(function(x){return me().saved.indexOf(x.id)!==-1;}).length
+            ? me().posts.filter(function(x){return me().saved.indexOf(x.id)!==-1;}).map(postCard).join('')
+            : '<section class="card empty">No saved posts yet.</section>')
+        : '<div class="profilegrid">' + mine.filter(function(x){return x.photo;}).map(function(x){
+            return '<figure class="gridtile"><img alt="Your post" src="'+x.photo+'"><figcaption>♥ '+x.likes.length+' · 💬 '+x.comments.length+'</figcaption></figure>';}).join('') + '</div>' +
+          (mine.length ? mine.map(postCard).join('') : '<section class="card empty">No posts yet. <a href="create.html">Create your first post</a>.</section>'));
+    wirePosts(main);
+    main.querySelectorAll('[data-ptab]').forEach(function(b){ b.onclick=function(){ profileTab=b.getAttribute('data-ptab'); renderProfile(); }; });
+    main.querySelectorAll('[data-hl]').forEach(function(b){ b.onclick=function(){ toast(b.getAttribute('data-hl')); }; });
+    document.getElementById('profileForm').onsubmit = function (e) {
+      e.preventDefault();
+      p.name = C.cleanText(document.getElementById('pfName').value, 40) || p.name;
+      var h = C.cleanText(document.getElementById('pfHandle').value, 30).replace(/\s/g, '');
+      p.handle = h.charAt(0) === '@' ? h : '@' + h;
+      p.bio = C.cleanText(document.getElementById('pfBio').value, 160);
+      p.color = document.getElementById('pfColor').value;
+      p.isPrivate = db.mode === 'kids' ? true : document.getElementById('pfPrivate').checked;
+      save(); chrome(); renderProfile(); toast('Profile saved.');
+    };
+  }
+
+  function renderMessages(): void {
+    if (db.mode === 'kids' && !db.parental.approvedContacts.length) {
+      main.innerHTML = '<h1>Messages</h1><section class="card empty"><h2>🛡 Kids Safe messages are off for strangers</h2>' +
+        '<p>Kids cannot message strangers. A parent can approve contacts in ' +
+        '<a href="safety.html">Kids + Parents</a>. Until then, there is nobody to message here — by design.</p></section>';
+      return;
+    }
+    main.innerHTML = '<h1>Messages</h1><p class="sub">' + (db.mode === 'kids'
+      ? 'Only parent-approved contacts can be messaged.'
+      : 'Device-only threads for now: messages are saved on this device and are not sent to real people until accounts + backend are connected.') + '</p>' +
+      '<section class="card"><form id="threadForm" class="formgrid">' +
+      '<label>Message who?<input id="threadTo" placeholder="' +
+      (db.mode === 'kids' ? 'Parent-approved name' : 'Name or @handle') + '"></label>' +
+      '<label>Message<input id="threadText" placeholder="Write a message…"></label>' +
+      '<button class="btn">Send (this device)</button></form></section>' +
+      me().threads.map(function (t) {
+        return '<section class="card thread"><h3>' + esc(t.to) + '</h3>' +
+          t.messages.map(function (m) {
+            return '<div class="bubble' + (m.from === 'me' ? ' mine' : '') + '">' + esc(m.text) +
+              '<small>' + ago(m.createdAt) + ' ago</small></div>';
+          }).join('') + '</section>';
+      }).join('');
+    document.getElementById('threadForm').onsubmit = function (e) {
+      e.preventDefault();
+      var to = C.cleanText(document.getElementById('threadTo').value, 40);
+      var text = C.cleanText(document.getElementById('threadText').value, 500);
+      if (!to || !text) { toast('Add who + a message.'); return; }
+      var gate = C.canDM(ctx(), to);
+      if (!gate.ok) { toast(gate.reason); return; }
+      if (db.mode === 'kids' && C.containsBlocked(text).length) { toast('Kids Safe blocked some words.'); return; }
+      var thread = me().threads.filter(function (t) { return t.to.toLowerCase() === to.toLowerCase(); })[0];
+      if (!thread) { thread = { id: C.makeId('thread'), to: to, messages: [] }; me().threads.unshift(thread); }
+      thread.messages.push({ from: 'me', text: text, createdAt: Date.now() });
+      save(); renderMessages(); toast('Saved on this device.');
+    };
+  }
+
+  function renderSafety(): void {
+    var par = db.parental;
+    main.innerHTML = '<h1>Kids + Parents</h1><p class="sub">Kids Safe is a separate mode with its own feed, ' +
+      'profile and rules. Adult posts never show in Kids Safe.</p>' +
+      '<div class="grid2">' +
+      '<section class="card"><h2>Kids Safe rules (always on)</h2><ul class="rules">' +
+      '<li>🔒 Private profile by default — cannot be made public in Kids Safe</li>' +
+      '<li>✉ No messages with strangers — parent-approved contacts only</li>' +
+      '<li>👥 Follow only people a parent approves</li>' +
+      '<li>🚫 No outside links in kids posts</li>' +
+      '<li>🧹 Word filter on posts, comments, stories and reels</li>' +
+      '<li>🗂 Separate feed/data from Adult mode</li></ul>' +
+      '<button class="btn" id="enterKids">Enter Kids Safe mode</button></section>' +
+      '<section class="card"><h2>Parental controls</h2><form id="parentForm" class="formgrid">' +
+      '<label>Parent PIN (to leave Kids Safe / change controls)<input id="parPin" type="password" inputmode="numeric" placeholder="' +
+      (par.pinHash ? 'PIN is set — type to change' : 'Set a 4+ digit PIN') + '"></label>' +
+      '<label>Approved contacts (comma separated names)<input id="parContacts" value="' +
+      esc(par.approvedContacts.join(', ')) + '" placeholder="Mom, Dad, Cousin Sam"></label>' +
+      '<label class="check"><input type="checkbox" id="parComments"' + (par.commentsOn ? ' checked' : '') +
+      '> Allow comments in Kids Safe</label>' +
+      '<label>Screen time limit (minutes, 0 = no limit)<input id="parScreen" type="number" min="0" max="600" value="' +
+      par.screenMinutes + '"></label>' +
+      '<button class="btn">Save parental controls</button></form>' +
+      '<p class="hint">Controls are saved on this device with the PIN hashed. A public launch also needs ' +
+      'real parent accounts, age checks and human moderation — see docs/SAFETY.md in the project.</p></section></div>';
+    document.getElementById('enterKids').onclick = function () { setMode('kids'); };
+    document.getElementById('parentForm').onsubmit = function (e) {
+      e.preventDefault();
+      if (par.pinHash) {
+        var current = prompt('Current parent PIN to change controls:');
+        if (!C.checkPin(current || '', par.pinHash)) { toast('Wrong PIN. Controls not changed.'); return; }
+      }
+      var pin = document.getElementById('parPin').value.trim();
+      if (pin) {
+        if (pin.length < 4) { toast('PIN needs 4+ digits.'); return; }
+        par.pinHash = C.hashPin(pin);
+      }
+      par.approvedContacts = document.getElementById('parContacts').value
+        .split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      par.commentsOn = document.getElementById('parComments').checked;
+      par.screenMinutes = Math.max(0, parseInt(document.getElementById('parScreen').value, 10) || 0);
+      save(); toast('Parental controls saved.');
+    };
+  }
+
+
+  /* ---------- languages + backend connection (visible parts) ---------- */
+  var LANGUAGES: [string, string, string, string][] = [
+    ['TypeScript', 'Website (this site)', 'website/ts/core.ts + app.ts, compiled to website/js/', 'Live — you are using it now'],
+    ['Python', 'Backend API option (Instagram-style)', 'backend-python/server.py — same routes + Kids Safe rules', 'Runs locally; connect below'],
+    ['JavaScript / Node', 'Expo app + Node backend', 'App.js + backend/server.js', 'Live/local today'],
+    ['Kotlin', 'Android app layer', 'languages/kotlin/ — feed ViewModel, Kids Safety, API client', 'Source for Android Studio'],
+    ['Swift', 'iOS app layer', 'languages/swift/ — feed ViewModel, Kids Safety, API client', 'Source for Xcode'],
+    ['Scala + Java', 'Timeline service (X-style)', 'languages/scala-java/', 'Source; needs JVM host'],
+    ['C++', 'Feed ranking hot path', 'languages/cpp/ranking.cpp', 'Compiled + tested'],
+    ['PHP / Hack', 'Web tier service (Meta-style)', 'languages/php-hack/', 'Source; needs PHP/HHVM host'],
+    ['GraphQL', 'API schema (Meta-style)', 'languages/graphql/', 'Source; needs GraphQL server'],
+    ['Python + Django', 'Instagram-style backend app', 'languages/python-django/', 'Logic tested; needs Django host']
+  ];
+  function apiUrl(): string {
+    try { return localStorage.getItem('rowdyApiUrl') || ''; } catch (e) { return ''; }
+  }
+  function syncPostToBackend(post: AppPost): void {
+    var base = apiUrl(); if (!base) return;
+    fetch(base.replace(/\/$/, '') + '/api/posts', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: post.mode, author: post.author, text: post.text }) })
+      .then(function (r) { if (!r.ok) toast('Saved on device; backend said ' + r.status + '.'); })
+      .catch(function () { toast('Saved on device; backend not reachable.'); });
+  }
+  function renderLanguages(): void {
+    var saved = apiUrl();
+    main.innerHTML = '<h1>Languages</h1><p class="sub">Rowdy Social is not just JavaScript. ' +
+      'Every language below has a real part in the project — here is what each one does ' +
+      'and whether it is live today. No fake claims.</p>' +
+      '<div class="langgrid">' + LANGUAGES.map(function (l) {
+        return '<section class="card langcard"><h2>' + esc(l[0]) + '</h2>' +
+          '<p><strong>' + esc(l[1]) + '</strong></p><p class="hint">' + esc(l[2]) + '</p>' +
+          '<p class="langstatus">' + esc(l[3]) + '</p></section>';
+      }).join('') + '</div>' +
+      '<section class="card"><h2>Connect a backend (Node or Python)</h2>' +
+      '<p class="sub">Run <code>npm run backend</code> (Node, port 8796) or ' +
+      '<code>npm run backend:python</code> (Python, port 8798), paste its address, ' +
+      'and new posts will also be sent to that backend. Kids Safe rules are enforced ' +
+      'on the server too. Without a backend, everything stays on this device.</p>' +
+      '<form id="apiForm" class="formgrid"><label>Backend address' +
+      '<input id="apiUrlInput" placeholder="http://localhost:8798" value="' + esc(saved) + '"></label>' +
+      '<div class="composerrow"><button class="btn" type="submit">Save + check</button>' +
+      '<button class="btn ghost" type="button" id="apiClear">Disconnect</button></div>' +
+      '<p class="hint" id="apiStatus">' + (saved
+        ? 'Connected address saved: ' + esc(saved)
+        : 'Not connected — device-only mode.') + '</p></form></section>';
+    var form = document.getElementById('apiForm') as HTMLFormElement;
+    form.onsubmit = function (e: Event): void {
+      e.preventDefault();
+      var url = (document.getElementById('apiUrlInput') as HTMLInputElement).value.trim().replace(/\/$/, '');
+      var status = document.getElementById('apiStatus') as HTMLElement;
+      if (!url) { status.textContent = 'Paste a backend address first.'; return; }
+      status.textContent = 'Checking ' + url + '/health …';
+      fetch(url + '/health').then(function (r) { return r.json(); })
+        .then(function (j: { app?: string; backend?: string }) {
+          if (j.app !== 'rowdy-social') { status.textContent = 'That server is not Rowdy Social.'; return; }
+          try { localStorage.setItem('rowdyApiUrl', url); } catch (err) { /* ignore */ }
+          status.textContent = 'Connected ✓ ' + (j.backend || 'node') + ' backend at ' + url +
+            '. New posts will sync there.';
+          toast('Backend connected.');
+        })
+        .catch(function () {
+          status.textContent = 'Could not reach ' + url + ' — is the backend running? Nothing was saved.';
+        });
+    };
+    (document.getElementById('apiClear') as HTMLElement).onclick = function (): void {
+      try { localStorage.removeItem('rowdyApiUrl'); } catch (err) { /* ignore */ }
+      renderLanguages(); toast('Backend disconnected. Device-only mode.');
+    };
+  }
+
+  function renderStatic(): void { /* about/contact content is in the HTML */ }
+
+  function render(): void {
+    chrome();
+    if (!main) return;
+    if (page === 'home') renderHome();
+    else if (page === 'explore') renderExplore();
+    else if (page === 'reels') renderReels();
+    else if (page === 'create') renderCreate();
+    else if (page === 'profile') renderProfile();
+    else if (page === 'messages') renderMessages();
+    else if (page === 'safety') renderSafety();
+    else if (page === 'languages') renderLanguages();
+    else renderStatic();
+  }
+  render();
+})();

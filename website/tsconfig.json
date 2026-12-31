@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "forceConsistentCasingInFileNames": true,
+    "lib": [
+      "ES2019",
+      "DOM"
+    ],
+    "module": "none",
+    "noImplicitAny": false,
+    "outDir": "js",
+    "removeComments": false,
+    "rootDir": "ts",
+    "strict": false,
+    "target": "ES2019",
+    "skipLibCheck": true
+  },
+  "include": [
+    "ts/core.ts",
+    "ts/app.ts"
+  ]
+}

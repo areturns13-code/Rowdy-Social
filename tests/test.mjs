@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -87,8 +87,8 @@ test('screen time limit', () => {
 });
 
 // --- files: website multi-page, app, no fake-user claims ---
-test('website has 9 pages, instagram layout + stories + x posts in code', () => {
-  const pages = ['index', 'explore', 'reels', 'create', 'profile', 'messages', 'safety', 'about', 'contact'];
+test('website has 10 pages, instagram layout + stories + x posts in code', () => {
+  const pages = ['index', 'explore', 'reels', 'create', 'profile', 'messages', 'safety', 'about', 'contact', 'languages'];
   for (const p of pages) assert.ok(fs.existsSync(path.join(root, 'website', p + '.html')), p);
   const app = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
   for (const needle of ['storiesRow', 'openStory', 'storysegments', 'repostbtn',
@@ -206,4 +206,84 @@ test('graphql schema has feed + kids-safe mutations', () => {
   const schema = fs.readFileSync(path.join(root,'languages/graphql/schema.graphql'),'utf8');
   assert.match(schema,/type Mutation/); assert.match(schema,/sendMessage/);
 });
+test('complex professional layout: rich sidebar, tabs, save, trending, grids, motion', () => {
+  const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  for (const n of ['sideactions','notifPanel','createcta','feedtabs','data-feedtab','savebtn','photowrap','heartburst','trendrow','railstats','highlights','profiletabs','profilegrid','tileoverlay'])
+    assert.ok(web.includes(n), n);
+  const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
+  for (const n of ['.sideicon','.navbadge','.feedtabs','.photowrap.burst','@keyframes burst','.exploregrid .tile.tall','.profilegrid','prefers-reduced-motion'])
+    assert.ok(css.includes(n), n);
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  for (const n of ['feedTab','profileTab','gridTile','likeLine','saved'])
+    assert.ok(app.includes(n), n);
+});
+
+// --- not just JS: TypeScript website, Python backend, Kotlin/Swift app parts ---
+test('website is TypeScript source compiled to JS, languages page visible', () => {
+  for (const f of ['website/ts/core.ts', 'website/ts/app.ts', 'website/tsconfig.json',
+                   'website/languages.html'])
+    assert.ok(fs.existsSync(path.join(root, f)), f);
+  const ts = fs.readFileSync(path.join(root, 'website/ts/app.ts'), 'utf8');
+  for (const n of ['renderLanguages', 'LANGUAGES', 'rowdyApiUrl', 'syncPostToBackend',
+                   'interface AppPost', 'TypeScript', 'Kotlin', 'Swift', 'Python'])
+    assert.ok(ts.includes(n), n);
+  const coreTs = fs.readFileSync(path.join(root, 'website/ts/core.ts'), 'utf8');
+  assert.ok(coreTs.includes('type Mode') && coreTs.includes('interface Post'));
+  const js = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  assert.ok(js.includes('renderLanguages') && js.includes('langgrid'));
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.ok(pkg.scripts['build:website'].includes('tsc'));
+  assert.ok(pkg.scripts['backend:python'].includes('backend-python'));
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  assert.ok(app.includes('Languages — not just JavaScript'));
+});
+test('kotlin + swift app parts: feed, kids safety, api client', () => {
+  for (const f of ['languages/kotlin/FeedViewModel.kt', 'languages/kotlin/KidsSafety.kt',
+                   'languages/kotlin/RowdyApi.kt', 'languages/swift/FeedViewModel.swift',
+                   'languages/swift/KidsSafety.swift', 'languages/swift/RowdyAPI.swift'])
+    assert.ok(fs.existsSync(path.join(root, f)), f);
+  const kt = fs.readFileSync(path.join(root, 'languages/kotlin/KidsSafety.kt'), 'utf8');
+  assert.ok(kt.includes('canDm') && kt.includes('blockedWords'));
+  const sw = fs.readFileSync(path.join(root, 'languages/swift/RowdyAPI.swift'), 'utf8');
+  assert.ok(sw.includes('/api/posts') && sw.includes('URLSession'));
+});
+test('root index.html sends Pages visitors into the website, not README', () => {
+  const rootIndex = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(rootIndex.includes('url=website/'));
+  assert.ok(rootIndex.includes("location.replace('website/' + location.search + location.hash)"));
+  assert.ok(rootIndex.includes('<a href="website/">'));
+  assert.ok(fs.existsSync(path.join(root, '.nojekyll')));
+  assert.ok(fs.existsSync(path.join(root, 'website/index.html')));
+});
+{
+  const py = spawn('python3', [path.join(root, 'backend-python/server.py')],
+    { env: { ...process.env, PORT: '18798' }, stdio: 'ignore' });
+  const pyBase = 'http://127.0.0.1:18798';
+  async function pycall(method, p, body) {
+    const res = await fetch(pyBase + p, { method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, json: await res.json().catch(() => ({})) };
+  }
+  try {
+    for (let i = 0; i < 50; i++) {
+      try { if ((await fetch(pyBase + '/health')).ok) break; } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await atest('python backend health + post + like', async () => {
+      const h = await pycall('GET', '/health');
+      assert.equal(h.json.app, 'rowdy-social'); assert.equal(h.json.backend, 'python');
+      const r = await pycall('POST', '/api/posts', { mode: 'adult', author: 'Ji', text: 'Python post #rowdy' });
+      assert.equal(r.status, 201);
+      assert.equal((await pycall('POST', `/api/posts/${r.json.post.id}/like`, { handle: '@me' })).json.likes, 1);
+    });
+    await atest('python backend kids rules: 422 post, 403 stranger DM', async () => {
+      assert.equal((await pycall('POST', '/api/posts', { mode: 'kids', author: 'Kid', text: 'stupid' })).status, 422);
+      assert.equal((await pycall('POST', '/api/messages', { mode: 'kids', from: 'Kid', to: 'Stranger', text: 'hi' })).status, 403);
+      const feed = await pycall('GET', '/api/feed?mode=kids');
+      assert.ok(feed.json.posts.every((p) => p.mode === 'kids'));
+    });
+  } finally { py.kill(); }
+}
+
 console.log(`\n${passed} tests passed`);
