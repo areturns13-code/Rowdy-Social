@@ -953,7 +953,7 @@
                     : '<div class="profilegrid">' + mine.filter(function (x) { return x.photo; }).map(function (x) {
                         return '<figure class="gridtile"><img alt="Your post" src="' + x.photo + '"><figcaption>♥ ' + x.likes.length + ' · 💬 ' + x.comments.length + '</figcaption></figure>';
                     }).join('') + '</div>' +
-                        (mine.length ? mine.map(postCard).join('') : '<section class="card empty">No posts yet. <a href="create.html">Create your first post</a>.</section>'));
+                        (mine.length ? mine.map(postCard).join('') : '<section class="card empty firstpost"><div class="firstposticon">📸</div><h2>No posts yet</h2><p>Share your first photo or short post with Rowdy Social.</p><a class="firstpostbtn" href="create.html"><span class="firstpostplus">＋</span> Create your first post</a></section>'));
         wirePosts(main);
         main.querySelectorAll('[data-ptab]').forEach(function (b) { b.onclick = function () { profileTab = b.getAttribute('data-ptab'); renderProfile(); }; });
         main.querySelectorAll('[data-hl]').forEach(function (b) { b.onclick = function () { toast(b.getAttribute('data-hl')); }; });

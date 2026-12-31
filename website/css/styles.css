@@ -371,3 +371,13 @@ font-size:19px;padding:16px 10px;border-radius:999px;cursor:pointer;min-height:5
 .signupbtn{width:100%;font-size:17px;padding:15px}
 .signupbtn.kids{background:linear-gradient(135deg,#22c55e,#14b8a6)}
 @media(max-width:700px){.signupwrap{padding:0 14px}.signuptogglebtn{font-size:17px;padding:14px 6px}}
+
+.firstpost{padding:42px 22px;background:radial-gradient(420px 220px at 50% 0%,rgba(249,115,22,.16),transparent 65%),var(--panel)}
+.firstposticon{width:76px;height:76px;margin:0 auto 14px;display:grid;place-items:center;font-size:36px;border-radius:24px;background:linear-gradient(135deg,#f59e0b,#f97316,#dc2626,#db2777);box-shadow:0 16px 36px rgba(220,38,38,.35);transform:rotate(-4deg)}
+.firstpost h2{margin:0 0 6px;color:var(--text);font-size:24px}
+.firstpost p{margin:0 0 22px}
+.firstpostbtn{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(90deg,#f59e0b,#f97316,#dc2626,#db2777);color:#fff;text-decoration:none;font-weight:900;font-size:17px;padding:16px 28px;border-radius:999px;box-shadow:0 14px 34px rgba(220,38,38,.4),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .18s,box-shadow .18s}
+.firstpostbtn:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 20px 42px rgba(219,39,119,.45),inset 0 1px 0 rgba(255,255,255,.4)}
+.firstpostbtn:active{transform:scale(.97)}
+.firstpostplus{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.25);font-size:18px;line-height:1}
+@media(prefers-reduced-motion:reduce){.firstpostbtn{transition:none}.firstposticon{transform:none}}

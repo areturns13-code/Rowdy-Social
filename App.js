@@ -783,7 +783,19 @@ export default function App() {
                   </View>
                 ))}
               </View>
-              {me.posts.filter((p) => !p.sample).map((p) => <PostCard key={p.id} p={p} />)}
+              {me.posts.filter((p) => !p.sample).length
+                ? me.posts.filter((p) => !p.sample).map((p) => <PostCard key={p.id} p={p} />)
+                : (
+                  <View style={s.firstPost}>
+                    <View style={s.firstPostIcon}><Text style={s.firstPostIconText}>📸</Text></View>
+                    <Text style={s.firstPostTitle}>No posts yet</Text>
+                    <Text style={s.muted}>Share your first photo or short post with Rowdy Social.</Text>
+                    <TouchableOpacity style={s.firstPostBtn} onPress={() => setTab('create')} accessibilityLabel="Create your first post">
+                      <View style={s.firstPostPlus}><Text style={s.firstPostPlusText}>＋</Text></View>
+                      <Text style={s.bigBtnText}>Create your first post</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
             </View>
           )}
 
@@ -912,6 +924,13 @@ const s = StyleSheet.create({
     paddingHorizontal: 13, paddingVertical: 8, marginTop: 10 },
   smallBtnText: { color: '#fff7ed', fontWeight: '800', fontSize: 13 },
   bigBtn: { backgroundColor: '#dc2626', borderRadius: 999, padding: 15, alignItems: 'center', marginTop: 16 },
+  firstPost: { alignItems: 'center', padding: 28, marginTop: 14, borderWidth: 1, borderColor: '#26262f', borderRadius: 20, backgroundColor: '#101016' },
+  firstPostIcon: { width: 76, height: 76, borderRadius: 24, backgroundColor: '#f97316', alignItems: 'center', justifyContent: 'center', marginBottom: 14, transform: [{ rotate: '-4deg' }], shadowColor: '#dc2626', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  firstPostIconText: { fontSize: 36 },
+  firstPostTitle: { color: '#fff', fontWeight: '900', fontSize: 24, marginBottom: 6 },
+  firstPostBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#e11d48', borderRadius: 999, paddingVertical: 16, paddingHorizontal: 28, marginTop: 20, shadowColor: '#db2777', shadowOpacity: 0.45, shadowRadius: 20, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
+  firstPostPlus: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
+  firstPostPlusText: { color: '#fff', fontWeight: '900', fontSize: 16 }, 
   ghostBtn: { backgroundColor: '#1f1f2a' },
   oauthBtn: { backgroundColor: '#ffffff' },
   oauthBtnText: { color: '#111111', fontWeight: '900', fontSize: 16 },

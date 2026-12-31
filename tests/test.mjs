@@ -737,4 +737,14 @@ test('signup screen: Adult | Kids Safe toggle website + app', () => {
   } finally { srv.kill(); }
 }
 
+test('first post: cool gradient button, not a word link (website + app)', () => {
+  const app = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
+  const expo = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  assert.ok(app.includes('class="firstpostbtn" href="create.html"'));
+  assert.ok(!app.includes('No posts yet. <a'), 'old word link gone');
+  assert.ok(css.includes('.firstpostbtn{') && css.includes('linear-gradient(90deg,#f59e0b'));
+  assert.ok(expo.includes('s.firstPostBtn') && expo.includes("setTab('create')"));
+});
+
 console.log(`\n${passed} tests passed`);
