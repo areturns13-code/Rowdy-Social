@@ -1,0 +1,20 @@
+# Rowdy Social — Beta (test build, pre-release): Android APK + Mac app, published as a GitHub pre-release.
+# Run manually (Actions > Beta > Run workflow) or push a tag
+# like v1.0.0-beta.1. Builds are unsigned (see docs/RELEASE.md). No iPhone build.
+name: Beta
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*-beta*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/release.yml
+    with:
+      channel: beta
+    permissions:
+      contents: write
