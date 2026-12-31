@@ -791,4 +791,29 @@ test('deploy.yml: GitHub Pages deploy workflow', () => {
     assert.ok(yml.includes(n), n);
 });
 
+test('Android APK + Mac app + alpha/beta/prerelease/release workflows', () => {
+  const eas = JSON.parse(fs.readFileSync(path.join(root, 'eas.json'), 'utf8'));
+  assert.equal(eas.build.preview.android.buildType, 'apk');
+  assert.equal(eas.build.production.android.buildType, 'app-bundle');
+  const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
+  assert.equal(app.expo.android.package, 'com.palmyflask.rowdysocial');
+  assert.ok(fs.statSync(path.join(root, 'assets/icon.png')).size > 1000);
+  const desk = JSON.parse(fs.readFileSync(path.join(root, 'desktop/package.json'), 'utf8'));
+  assert.equal(desk.build.mac.identity, null, 'Mac unsigned honest');
+  assert.ok(JSON.stringify(desk.build.mac.target).includes('dmg'));
+  assert.ok(fs.readFileSync(path.join(root, 'desktop/main.js'), 'utf8').includes('website'));
+  const rel = fs.readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8');
+  for (const n of ['assembleDebug', 'Rowdy-Social-android.apk', 'macos-latest',
+                   'electron-builder --mac dmg zip', 'prerelease:', '-alpha', '-beta',
+                   'softprops/action-gh-release@v2', 'workflow_call'])
+    assert.ok(rel.includes(n), n);
+  for (const ch of ['alpha', 'beta', 'prerelease']) {
+    const y = fs.readFileSync(path.join(root, `.github/workflows/${ch}.yml`), 'utf8');
+    assert.ok(y.includes('uses: ./.github/workflows/release.yml') && y.includes(`channel: ${ch}`), ch);
+  }
+  const doc = fs.readFileSync(path.join(root, 'docs/RELEASE.md'), 'utf8');
+  for (const n of ['Android APK', 'Mac app', 'unsigned', 'right-click', 'Alpha', 'Beta', 'No iPhone'])
+    assert.ok(doc.includes(n), n);
+});
+
 console.log(`\n${passed} tests passed`);

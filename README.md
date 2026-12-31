@@ -103,6 +103,8 @@ backend-python/      Python API, same routes + rules (connect on Languages page)
 tests/test.mjs       Tests
 docs/SAFETY.md       Kids safety + parental controls + launch requirements
 docs/AUTH.md         Email + Google + GitHub login, OAuth setup steps
+desktop/             Mac app (Electron wrapper around website/)
+docs/RELEASE.md      Android APK + Mac app, alpha/beta/prerelease/release
 .env.example         Backend env names for OAuth (no real secrets)
 languages/           Instagram/X stack: Python/Django, Scala/Java, C++,
                      PHP/Hack, Kotlin, Swift, TypeScript/React, GraphQL

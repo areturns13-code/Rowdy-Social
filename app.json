@@ -6,8 +6,21 @@
     "orientation": "portrait",
     "scheme": "rowdysocial",
     "userInterfaceStyle": "dark",
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.palmyflask.rowdysocial" },
-    "android": { "package": "com.palmyflask.rowdysocial" },
-    "web": { "bundler": "metro" }
+    "ios": {
+      "bundleIdentifier": "com.palmyflask.rowdysocial",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.palmyflask.rowdysocial",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#000000"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "icon": "./assets/icon.png"
   }
 }

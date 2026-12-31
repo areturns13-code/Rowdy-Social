@@ -13,7 +13,10 @@
     "test": "node tests/test.mjs",
     "build:website": "npx -y -p typescript@5 tsc -p website/tsconfig.json && cp website/js/core.js shared/core.js",
     "typecheck:website": "npx -y -p typescript@5 tsc -p website/tsconfig.json --noEmit",
-    "backend:python": "python3 backend-python/server.py"
+    "backend:python": "python3 backend-python/server.py",
+    "build:android:apk": "eas build --platform android --profile preview",
+    "build:android:local": "npx expo prebuild --platform android && cd android && ./gradlew assembleDebug",
+    "build:mac": "cd desktop && npm install && npm run dist:mac"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "1.24.0",
