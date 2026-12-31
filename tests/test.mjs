@@ -541,7 +541,7 @@ test('login UI website + app: email, Google, GitHub, setup-needed honest', () =>
   assert.ok(fs.existsSync(path.join(root, 'docs/AUTH.md')));
   assert.ok(fs.existsSync(path.join(root, '.env.example')));
   const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
-  for (const n of ['renderLogin', 'Or sign-in with Google', 'Or sign-in with GitHub',
+  for (const n of ['renderLogin', 'Continue with Google', 'Continue with GitHub',
                    'Sign in with email', 'Create account', 'setup-needed',
                    'rowdyAccounts.v1', 'rowdySession.v1', 'rowdyToken',
                    '/api/auth/register', '/api/auth/providers', 'device-local'])
@@ -750,8 +750,8 @@ test('first post: cool gradient button, not a word link (website + app)', () => 
 test('cool login screen: blue waves, toggle, Google/GitHub/email (website + app)', () => {
   const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
   for (const n of ['loginwrap', 'authbgvideo', 'assets/login-bg.mp4', 'loginAdult', 'loginKids',
-                   'Username or E-mail', 'Forgot password?', 'Or sign-in with Google',
-                   'Or sign-in with GitHub', 'Not a member yet?', 'Register'])
+                   'Username or E-mail', 'Forgot password?', 'Continue with Google',
+                   'Continue with GitHub', 'Not a member yet?', 'Register'])
     assert.ok(web.includes(n), n);
   const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
   for (const n of ['.loginwrap{', '.loginbtn{', '#22c55e', '.logingoogle{',
@@ -760,7 +760,7 @@ test('cool login screen: blue waves, toggle, Google/GitHub/email (website + app)
     assert.ok(css.includes(n), n);
   const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
   for (const n of ["tab === 'login'", 'loginType', 'ParkScene', 'parkFountain', 'Username or E-mail',
-                   'Forgot password?', 'Or sign-in with Google', 'Or sign-in with GitHub',
+                   'Forgot password?', 'Continue with Google', 'Continue with GitHub',
                    'Not a member yet?'])
     assert.ok(app.includes(n), n);
 });

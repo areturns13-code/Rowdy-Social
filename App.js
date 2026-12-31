@@ -697,7 +697,7 @@ export default function App() {
           <ParkScene />
           <View style={s.loginCard}>
             <View style={s.loginLogo}><Text style={s.loginLogoText}>R</Text></View>
-            <Text style={s.loginTitle}>Login</Text>
+            <Text style={s.loginTitle}>Welcome Back</Text>
             <Text style={s.loginSub}>Please enter your Login and your Password</Text>
             <View style={s.signupToggle} accessibilityRole="tablist">
               <TouchableOpacity style={[s.signupToggleBtn, loginType === 'adult' && s.signupAdultOn]}
@@ -737,11 +737,11 @@ export default function App() {
                   <Text style={s.loginForgotText}>Forgot password?</Text></TouchableOpacity>
                 <TouchableOpacity style={[s.loginBtn, loginType === 'kids' && s.loginBtnKids]}
                   onPress={() => emailAuth(false)} accessibilityLabel="Sign in with email">
-                  <Text style={s.loginBtnText}>Login</Text></TouchableOpacity>
+                  <Text style={s.loginBtnText}>Welcome Back</Text></TouchableOpacity>
                 <TouchableOpacity style={s.loginGoogle} onPress={() => oauth('google')}>
-                  <Text style={s.loginGoogleText}><Text style={s.loginG}>G</Text>  Or sign-in with Google</Text></TouchableOpacity>
+                  <Text style={s.loginGoogleText}><Text style={s.loginG}>G</Text>  Continue with Google</Text></TouchableOpacity>
                 <TouchableOpacity style={s.loginGithub} onPress={() => oauth('github')}>
-                  <Text style={s.loginGoogleText}>◆  Or sign-in with GitHub</Text></TouchableOpacity>
+                  <Text style={s.loginGoogleText}>◆  Continue with GitHub</Text></TouchableOpacity>
                 <Text style={s.loginRegister}>Not a member yet?{' '}
                   <Text style={s.loginRegisterLink} onPress={() => {
                     setSignupType(loginType); setTab('signup'); }}>Register</Text></Text>

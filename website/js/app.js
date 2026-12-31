@@ -1208,8 +1208,9 @@
             var kids = type === 'kids';
             main.innerHTML = '<div class="loginwrap">' + parkScene() + '' +
                 '<div class="logincard">' +
-                '<div class="loginlogo">R</div><h1>Login</h1>' +
-                '<p class="loginsub">Please enter your Login and your Password</p>' +
+                '<div class="loginlogo">R</div><h1>Welcome Back</h1>' +
+                '<p class="loginsub">Log in to Rowdy Social</p>' +
+                '<nav class="authtabs" aria-label="Login or sign up"><a class="on" href="login.html">Login</a><a href="signup.html">Sign Up</a></nav>' +
                 '<div class="signuptoggle logintoggle" role="group" aria-label="Account type">' +
                 '<button type="button" id="loginAdult" class="signuptogglebtn' + (!kids ? ' on adult' : '') +
                 '" aria-pressed="' + (!kids) + '">Adult</button>' +
@@ -1227,8 +1228,9 @@
                 '<div class="loginforgotrow"><button type="button" class="loginforgot" id="forgotBtn">' +
                 'Forgot password?</button></div>' +
                 '<button class="loginbtn' + (kids ? ' kids' : '') + '">Login</button></form>' +
-                '<button class="logingoogle" id="googleBtn"><span class="loging">G</span> Or sign-in with Google</button>' +
-                '<button class="logingithub" id="githubBtn"><span class="loging">◆</span> Or sign-in with GitHub</button>' +
+                '<button class="logingithub" id="githubBtn"><span class="loging">◆</span> Continue with GitHub</button>' +
+                '<button class="logingoogle" id="googleBtn"><span class="loging">G</span> Continue with Google</button>' +
+                '<button class="loginemail" id="emailBtn" type="button"><span class="loging">✉</span> Continue with Email</button>' +
                 '<p class="loginregister">Not a member yet? <a href="signup.html' +
                 (kids ? '?type=kids' : '') + '">Register</a></p>' +
                 '<p class="hint loginstatus" id="oauthStatus">Checking Google/GitHub setup…</p>' +
@@ -1274,6 +1276,7 @@
                     location.href = backend.replace(/\/$/, '') + '/api/auth/' + provider;
                 }).catch(function (e) { oauthStatus('Could not check backend: ' + e.message); });
             }
+            document.getElementById('emailBtn').onclick = function () { document.getElementById('loginEmail').focus(); document.getElementById('loginForm').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
             document.getElementById('googleBtn').onclick = function () { oauth('google'); };
             document.getElementById('githubBtn').onclick = function () { oauth('github'); };
             if (!backend)
@@ -1353,8 +1356,7 @@
         var type = /[?&]type=kids/.test(location.search) || db.mode === 'kids' ? 'kids' : 'adult';
         function draw() {
             var kids = type === 'kids';
-            main.innerHTML = '<div class="signupwrap">' + parkScene() + '<h1>Create account</h1>' +
-                '<p class="sub">Pick who the account is for:</p>' +
+            main.innerHTML = '<div class="signupwrap">' + parkScene() + '<div class="logincard signupcard"><div class="loginlogo">R</div><h1>Welcome Back</h1><p class="loginsub">Create your Rowdy Social account</p><nav class="authtabs" aria-label="Login or sign up"><a href="login.html">Login</a><a class="on" href="signup.html">Sign Up</a></nav>' +
                 '<div class="signuptoggle" role="group" aria-label="Account type">' +
                 '<button type="button" id="signupAdult" class="signuptogglebtn' + (!kids ? ' on adult' : '') +
                 '" aria-pressed="' + (!kids) + '">Adult</button>' +
@@ -1386,7 +1388,8 @@
                 : 'No backend connected: this creates a <strong>device-local</strong> account in this browser. ' +
                     'Connect a backend on the <a href="languages.html">Languages</a> page for backend accounts.') +
                 ' Passwords are hashed, never stored plain.</p>' +
-                '<p class="hint">Already have an account? <a href="login.html">Sign in</a></p></section></div>';
+                '<button class="logingithub" type="button" onclick="location.href=\'login.html\'"><span class="loging">◆</span> Continue with GitHub</button><button class="logingoogle" type="button" onclick="location.href=\'login.html\'"><span class="loging">G</span> Continue with Google</button><button class="loginemail" type="button" onclick="document.getElementById(\'suEmail\').focus()"><span class="loging">✉</span> Continue with Email</button>' +
+                '<p class="hint">Already have an account? <a href="login.html">Sign in</a></p></section></div></div>';
             document.getElementById('signupAdult').onclick = function () { type = 'adult'; draw(); };
             document.getElementById('signupKids').onclick = function () { type = 'kids'; draw(); };
             document.getElementById('signupForm').onsubmit = function (e) {
