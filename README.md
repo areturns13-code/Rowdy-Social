@@ -36,6 +36,10 @@ Not affiliated with Instagram, Meta, or X. No copied branding or assets.
   real-time works between people connected to the same running backend;
   it is not a hosted public service yet.
 - **Login: email, Google, GitHub** (website Login page + app Profile).
+- **Create account signup screen** (website `signup.html` + app): big
+  **Adult | Kids Safe** toggle. Adult = own account (18+). Kids Safe =
+  parent/guardian creates it (parent email/password, kid display name,
+  parent PIN); kids never create their own account.
   Email accounts work now — on the connected backend (scrypt-hashed
   passwords, session tokens) or device-local with no backend.
   Google/GitHub are real OAuth flows on the backend, **setup-needed**
@@ -56,8 +60,8 @@ Not affiliated with Instagram, Meta, or X. No copied branding or assets.
 
 ## Run it
 
-Website (12 pages: Home, Explore, Search, Reels, Create, Messages, Profile,
-Login, Kids + Parents, About, Contact, Languages) — written in **TypeScript**
+Website (13 pages: Home, Explore, Search, Reels, Create, Messages, Profile,
+Login, Sign up, Kids + Parents, About, Contact, Languages) — written in **TypeScript**
 (`website/ts/`), compiled to `website/js/`:
 
 ```bash
@@ -92,7 +96,7 @@ index.html           Root redirect into website/ (GitHub Pages opens the app, no
 App.js               Expo app (feed, search, stories, reels, create, messages, profile)
 app.json, eas.json   Expo / EAS config
 website/ts/          Website TypeScript source (core.ts rules + app.ts UI)
-website/             Multi-page website (12 HTML pages, css/, js/ compiled)
+website/             Multi-page website (13 HTML pages, css/, js/ compiled)
 shared/core.js       Compiled core rules, used by app + Node backend + tests
 backend/server.js    Node API, Kids Safe rules enforced server-side
 backend-python/      Python API, same routes + rules (connect on Languages page)

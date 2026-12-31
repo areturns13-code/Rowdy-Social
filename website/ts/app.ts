@@ -155,7 +155,7 @@ interface Element {
     ['search.html', 'Search', '⌕'],
     ['reels.html', 'Reels', '▶'], ['create.html', 'Create', '＋'],
     ['messages.html', 'Messages', '✉'], ['profile.html', 'Profile', '◉'],
-    ['login.html', 'Login', '🔐'],
+    ['login.html', 'Login', '🔐'], ['signup.html', 'Sign up', '✎'],
     ['safety.html', 'Kids + Parents', '🛡'], ['about.html', 'About', 'ℹ'],
     ['contact.html', 'Contact', '✆'],
     ['languages.html', 'Languages', '⌘']
@@ -923,10 +923,12 @@ interface Element {
      client ID/secret to the backend env — no fake login buttons.
      Kids Safe: the account belongs to the adult/parent; kids do not
      create Google/GitHub accounts. See docs/AUTH.md. */
-  interface AuthUser { id: string; name: string; email: string; handle: string; providers: string[]; }
+  interface AuthUser { id: string; name: string; email: string; handle: string; providers: string[];
+    accountType?: string; kidName?: string; }
   interface AuthSession { token: string; user: AuthUser; source: string; }
   interface LocalAccount { name: string; email: string; handle: string; salt: string;
-    hash: string; providers: string[]; createdAt: number; }
+    hash: string; providers: string[]; createdAt: number;
+    accountType?: string; kidName?: string; }
   var session: AuthSession | null = null;
   try { session = JSON.parse(localStorage.getItem('rowdySession.v1') || 'null'); } catch (e) { session = null; }
   function saveSession(next: AuthSession | null): void {
@@ -1020,7 +1022,9 @@ interface Element {
       '<label>Email<input id="loginEmail" type="email" autocomplete="email" required></label>' +
       '<label>Password<input id="loginPassword" type="password" autocomplete="current-password" required></label>' +
       '<button class="btn">Sign in</button></form></section>' +
-      '<section class="card authcard"><h2>Create account</h2><form id="registerForm" class="formgrid">' +
+      '<section class="card authcard"><h2>Create account</h2>' +
+      '<p class="hint">New here? Use the <a href="signup.html">Create account screen</a> ' +
+      'with the Adult / Kids Safe toggle.</p><form id="registerForm" class="formgrid">' +
       '<label>Name<input id="regName" autocomplete="name" required></label>' +
       '<label>Email<input id="regEmail" type="email" autocomplete="email" required></label>' +
       '<label>Password (8+ characters)<input id="regPassword" type="password" autocomplete="new-password" required></label>' +
@@ -1119,6 +1123,122 @@ interface Element {
         chrome(); renderLogin(); toast('Welcome back, ' + account.name + '!');
       });
     };
+  }
+
+  /* ---------- create account / signup screen ----------
+     Big Adult | Kids Safe toggle like Ji's photo: dark pill, Adult
+     selected orange/red, Kids Safe selected green-to-teal.
+     Adult = your own account (18+). Kids Safe = a parent/guardian
+     creates it with the parent email + parent PIN + kid display name;
+     kids never create their own account. */
+  function renderSignup(): void {
+    var backend = apiUrl();
+    if (session) {
+      main.innerHTML = '<h1>Create account</h1><section class="card authcard">' +
+        '<p class="sub">You are signed in as <strong>' + esc(session.user.name) +
+        '</strong> (' + esc(session.user.accountType === 'kids' ? 'Kids Safe parent account' : 'Adult account') +
+        ').</p><div class="composerrow"><a class="btn" href="profile.html">Go to profile</a>' +
+        '<a class="btn ghost" href="login.html">Account</a></div></section>';
+      return;
+    }
+    var type: AppMode = /[?&]type=kids/.test(location.search) || db.mode === 'kids' ? 'kids' : 'adult';
+    function draw(): void {
+      var kids = type === 'kids';
+      main.innerHTML = '<div class="signupwrap"><h1>Create account</h1>' +
+        '<p class="sub">Pick who the account is for:</p>' +
+        '<div class="signuptoggle" role="group" aria-label="Account type">' +
+        '<button type="button" id="signupAdult" class="signuptogglebtn' + (!kids ? ' on adult' : '') +
+        '" aria-pressed="' + (!kids) + '">Adult</button>' +
+        '<button type="button" id="signupKids" class="signuptogglebtn' + (kids ? ' on kids' : '') +
+        '" aria-pressed="' + kids + '">Kids Safe</button></div>' +
+        '<p class="sub signupnote">' + (kids
+          ? '🛡 A <strong>parent or guardian</strong> creates this account. Kids Safe is private, ' +
+            'parent-approved contacts only, no stranger messages, no outside links.'
+          : 'Your own Rowdy Social account — photo posts, stories, reels and short text posts.') + '</p>' +
+        '<section class="card authcard"><form id="signupForm" class="formgrid">' +
+        '<label>' + (kids ? 'Parent name' : 'Name') +
+        '<input id="suName" autocomplete="name" required></label>' +
+        (kids ? '<label>Kid display name<input id="suKidName" autocomplete="off" required></label>' : '') +
+        '<label>' + (kids ? 'Parent email' : 'Email') +
+        '<input id="suEmail" type="email" autocomplete="email" required></label>' +
+        '<label>' + (kids ? 'Parent password' : 'Password') + ' (8+ characters)' +
+        '<input id="suPassword" type="password" autocomplete="new-password" required></label>' +
+        '<label>Confirm password<input id="suConfirm" type="password" autocomplete="new-password" required></label>' +
+        (kids ? '<label>Parent PIN (4–8 digits, to leave Kids Safe / change controls)' +
+          '<input id="suPin" type="password" inputmode="numeric" autocomplete="off" required></label>' : '') +
+        '<label class="check"><input id="suAgree" type="checkbox"> ' + (kids
+          ? 'I am the parent or guardian creating this Kids Safe account.'
+          : 'I am 18 or older.') + '</label>' +
+        '<button class="btn signupbtn' + (kids ? ' kids' : '') + '">Create ' +
+        (kids ? 'Kids Safe' : 'Adult') + ' account</button></form>' +
+        '<p class="hint" id="signupStatus"></p>' +
+        '<p class="hint">' + (backend
+          ? 'Account is created on your connected backend (' + esc(backend) + ').'
+          : 'No backend connected: this creates a <strong>device-local</strong> account in this browser. ' +
+            'Connect a backend on the <a href="languages.html">Languages</a> page for backend accounts.') +
+        ' Passwords are hashed, never stored plain.</p>' +
+        '<p class="hint">Already have an account? <a href="login.html">Sign in</a></p></section></div>';
+      document.getElementById('signupAdult').onclick = function () { type = 'adult'; draw(); };
+      document.getElementById('signupKids').onclick = function () { type = 'kids'; draw(); };
+      document.getElementById('signupForm').onsubmit = function (e) {
+        e.preventDefault();
+        var status = function (msg: string): void {
+          var el = document.getElementById('signupStatus'); if (el) el.textContent = msg;
+        };
+        var name = C.cleanText(document.getElementById('suName').value, 40);
+        var kidEl = document.getElementById('suKidName');
+        var kidName = kidEl ? C.cleanText(kidEl.value, 40) : '';
+        var email = document.getElementById('suEmail').value.trim().toLowerCase();
+        var password = document.getElementById('suPassword').value;
+        var confirm = document.getElementById('suConfirm').value;
+        var pinEl = document.getElementById('suPin');
+        var pin = pinEl ? pinEl.value.trim() : '';
+        if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) {
+          status(kids ? 'Add parent name + a real parent email.' : 'Add your name + a real email.'); return;
+        }
+        if (kids && !kidName) { status('Add the kid display name.'); return; }
+        if (password.length < 8) { status('Password needs 8+ characters.'); return; }
+        if (password !== confirm) { status('Passwords do not match.'); return; }
+        if (kids && !/^\d{4,8}$/.test(pin)) { status('Parent PIN needs 4–8 digits.'); return; }
+        if (!document.getElementById('suAgree').checked) {
+          status(kids ? 'Please confirm you are the parent or guardian.' : 'Please confirm you are 18 or older.'); return;
+        }
+        var finish = function (user: AuthUser, token: string, source: string): void {
+          if (kids) {
+            db.kids.profile.name = kidName;
+            db.kids.profile.isPrivate = true;
+            db.parental.pinHash = C.hashPin(pin);
+            db.mode = 'kids'; db.kidsStartedAt = Date.now();
+          } else { db.mode = 'adult'; }
+          saveSession({ token: token, user: user, source: source });
+          save(); chrome(); renderSignup();
+          toast(kids ? 'Kids Safe account created. Welcome, ' + kidName + '!'
+                     : 'Account created. Welcome, ' + user.name + '!');
+        };
+        if (backend) {
+          status('Creating account on backend…');
+          authApi('/api/auth/register', { name: name, email: email, password: password,
+            accountType: type, kidName: kidName, parentPin: pin })
+            .then(function (j: any) { finish(j.user, j.token, 'backend'); })
+            .catch(function (err: Error) { status(err.message); });
+          return;
+        }
+        var accounts = localAccounts();
+        if (accounts.some(function (a) { return a.email === email; })) {
+          status('That email already has a device-local account. Sign in instead.'); return;
+        }
+        var salt = Math.random().toString(16).slice(2) + Date.now().toString(16);
+        hashLocal(password, salt).then(function (hash) {
+          var handle = '@' + (name.toLowerCase().replace(/[^a-z0-9_]+/g, '') || 'rowdy');
+          accounts.push({ name: name, email: email, handle: handle, salt: salt, hash: hash,
+            providers: ['email'], createdAt: Date.now(), accountType: type, kidName: kidName });
+          saveLocalAccounts(accounts);
+          finish({ id: 'local_' + email, name: name, email: email, handle: handle,
+            providers: ['email'], accountType: type, kidName: kidName }, 'local-' + salt, 'device');
+        });
+      };
+    }
+    draw();
   }
   // Returning from Google/GitHub: backend redirects back with #rowdyToken=…
   function handleOAuthReturn(): void {
@@ -1345,6 +1465,7 @@ interface Element {
     else if (page === 'safety') renderSafety();
     else if (page === 'languages') renderLanguages();
     else if (page === 'login') renderLogin();
+    else if (page === 'signup') renderSignup();
     else renderStatic();
   }
   render();

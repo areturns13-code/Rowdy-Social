@@ -55,7 +55,8 @@ function authProviders() {
 }
 function publicUser(u) {
   return { id: u.id, name: u.name, email: u.email, handle: u.handle,
-    providers: u.providers.slice(), createdAt: u.createdAt };
+    providers: u.providers.slice(), createdAt: u.createdAt,
+    accountType: u.accountType || 'adult', kidName: u.kidName || '' };
 }
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -156,10 +157,19 @@ async function handle(req, res) {
     if (!name) return send(res, 422, { error: 'Add your name.' });
     if (!EMAIL_RE.test(email)) return send(res, 422, { error: 'That email does not look right.' });
     if (password.length < 8) return send(res, 422, { error: 'Password needs 8+ characters.' });
+    const accountType = b.accountType === 'kids' ? 'kids' : 'adult';
+    const kidName = C.cleanText(b.kidName, 40);
+    const parentPin = String(b.parentPin || '');
+    if (accountType === 'kids' && !kidName)
+      return send(res, 422, { error: 'Add the kid display name.' });
+    if (accountType === 'kids' && !/^\d{4,8}$/.test(parentPin))
+      return send(res, 422, { error: 'Parent PIN needs 4-8 digits.' });
     if (store.users.some((u) => u.email === email))
       return send(res, 409, { error: 'That email already has an account. Sign in instead.' });
     const user = { id: C.makeId('user'), name, email, handle: makeHandle(email, name),
       passwordHash: hashPassword(password), providers: ['email'], oauth: {},
+      accountType, kidName: accountType === 'kids' ? kidName : '',
+      parentPinHash: accountType === 'kids' ? hashPassword(parentPin) : null,
       createdAt: Date.now() };
     store.users.push(user);
     return send(res, 201, { user: publicUser(user), token: createSession(user) });

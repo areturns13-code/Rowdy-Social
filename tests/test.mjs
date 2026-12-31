@@ -88,7 +88,7 @@ test('screen time limit', () => {
 
 // --- files: website multi-page, app, no fake-user claims ---
 test('website has 10 pages, instagram layout + stories + x posts in code', () => {
-  const pages = ['index', 'explore', 'search', 'reels', 'create', 'profile', 'login', 'messages', 'safety', 'about', 'contact', 'languages'];
+  const pages = ['index', 'explore', 'search', 'reels', 'create', 'profile', 'login', 'signup', 'messages', 'safety', 'about', 'contact', 'languages'];
   for (const p of pages) assert.ok(fs.existsSync(path.join(root, 'website', p + '.html')), p);
   const app = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
   for (const needle of ['storiesRow', 'openStory', 'storysegments', 'repostbtn',
@@ -688,5 +688,53 @@ test('search UI website + app: page, filters, sort, backend merge', () => {
     assert.ok(app.includes(n), n);
 });
 
+
+test('signup screen: Adult | Kids Safe toggle website + app', () => {
+  assert.ok(fs.existsSync(path.join(root, 'website/signup.html')));
+  const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  for (const n of ['renderSignup', 'signuptoggle', 'signupAdult', 'signupKids',
+                   'Create account', 'Parent PIN', 'Kid display name',
+                   'I am 18 or older', 'parent or guardian', 'accountType'])
+    assert.ok(web.includes(n), n);
+  const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
+  for (const n of ['.signuptoggle{', '.signuptogglebtn.on.kids{', '#14b8a6'])
+    assert.ok(css.includes(n), n);
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  for (const n of ["tab === 'signup'", 'signupToggle', 'signupKidsOn',
+                   'Kid display name', 'Parent PIN', 'accountType: signupType'])
+    assert.ok(app.includes(n), n);
+});
+{
+  const srv = spawn('node', [path.join(root, 'backend/server.js')],
+    { env: { ...process.env, PORT: '18802' }, stdio: 'ignore' });
+  const base = 'http://127.0.0.1:18802';
+  async function call(body) {
+    const res = await fetch(base + '/api/auth/register', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: res.status, json: await res.json().catch(() => ({})) };
+  }
+  try {
+    for (let i = 0; i < 50; i++) {
+      try { if ((await fetch(base + '/health')).ok) break; } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await atest('signup backend: adult + kids parent account, PIN validated', async () => {
+      const adult = await call({ name: 'Ji Adult', email: 'adult-signup@example.com',
+        password: 'password123', accountType: 'adult' });
+      assert.equal(adult.status, 201);
+      assert.equal(adult.json.user.accountType, 'adult');
+      const kids = await call({ name: 'Ji Parent', email: 'parent-signup@example.com',
+        password: 'password123', accountType: 'kids', kidName: 'Little Ji', parentPin: '1234' });
+      assert.equal(kids.status, 201);
+      assert.equal(kids.json.user.accountType, 'kids');
+      assert.equal(kids.json.user.kidName, 'Little Ji');
+      assert.ok(!JSON.stringify(kids.json).includes('1234'), 'PIN never returned');
+      assert.equal((await call({ name: 'P', email: 'nopin@example.com',
+        password: 'password123', accountType: 'kids', kidName: 'K' })).status, 422);
+      assert.equal((await call({ name: 'P', email: 'nokid@example.com',
+        password: 'password123', accountType: 'kids', parentPin: '1234' })).status, 422);
+    });
+  } finally { srv.kill(); }
+}
 
 console.log(`\n${passed} tests passed`);

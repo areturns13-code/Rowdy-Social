@@ -358,3 +358,16 @@ main{min-width:0;max-width:100%}
 .searchreel small{line-height:1.35;overflow-wrap:anywhere}
 @media(max-width:700px){.searchbar{margin:8px 14px 10px}.searchfilters{padding:0 14px}.searchreels{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 14px}.personrow{margin:12px 14px}}
 a.tag{text-decoration:none;display:inline-block}
+
+
+/* Create account signup screen: Adult | Kids Safe toggle (Ji's photo) */
+.signupwrap{max-width:560px}
+.signuptoggle{display:flex;background:#1c1c22;border-radius:999px;padding:4px;margin:14px 0 16px;width:100%}
+.signuptogglebtn{flex:1;border:0;background:transparent;color:#fff;font:inherit;font-weight:800;
+font-size:19px;padding:16px 10px;border-radius:999px;cursor:pointer;min-height:58px}
+.signuptogglebtn.on.adult{background:linear-gradient(135deg,#f97316,#dc2626)}
+.signuptogglebtn.on.kids{background:linear-gradient(135deg,#22c55e,#14b8a6)}
+.signupnote{font-size:15px}
+.signupbtn{width:100%;font-size:17px;padding:15px}
+.signupbtn.kids{background:linear-gradient(135deg,#22c55e,#14b8a6)}
+@media(max-width:700px){.signupwrap{padding:0 14px}.signuptogglebtn{font-size:17px;padding:14px 6px}}

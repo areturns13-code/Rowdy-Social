@@ -65,6 +65,11 @@ export default function App() {
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [signupType, setSignupType] = useState('adult'); // 'adult' | 'kids'
+  const [kidName, setKidName] = useState('');
+  const [parentPin, setParentPin] = useState('');
+  const [authConfirm, setAuthConfirm] = useState('');
+  const [authAgree, setAuthAgree] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchType, setSearchType] = useState('all');
   const [searchSort, setSearchSort] = useState('top');
@@ -232,14 +237,37 @@ export default function App() {
   async function emailAuth(register) {
     const name = authName.trim();
     const email = authEmail.trim().toLowerCase();
-    if (register && !name) { Alert.alert('Account', 'Add your name.'); return; }
+    const kids = register && signupType === 'kids';
+    if (register && !name) { Alert.alert('Account', kids ? 'Add parent name.' : 'Add your name.'); return; }
+    if (kids && !kidName.trim()) { Alert.alert('Account', 'Add the kid display name.'); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) { Alert.alert('Account', 'That email does not look right.'); return; }
     if (authPassword.length < 8) { Alert.alert('Account', 'Password needs 8+ characters.'); return; }
+    if (register && authPassword !== authConfirm) { Alert.alert('Account', 'Passwords do not match.'); return; }
+    if (kids && !/^\d{4,8}$/.test(parentPin.trim())) { Alert.alert('Account', 'Parent PIN needs 4-8 digits.'); return; }
+    if (register && !authAgree) {
+      Alert.alert('Account', kids ? 'Please confirm you are the parent or guardian.'
+        : 'Please confirm you are 18 or older.'); return;
+    }
+    const finishSignup = (user) => {
+      if (!register) return;
+      mutate((d) => {
+        if (kids) {
+          d.kids.profile.name = kidName.trim();
+          d.kids.profile.isPrivate = true;
+          d.parental.pinHash = C.hashPin(parentPin.trim());
+          d.mode = 'kids';
+        } else d.mode = 'adult';
+      });
+      setTab('home');
+    };
     try {
       if (apiUrl) {
         const j = await authRequest(register ? '/api/auth/register' : '/api/auth/login',
-          register ? { name, email, password: authPassword } : { email, password: authPassword });
+          register ? { name, email, password: authPassword, accountType: signupType,
+            kidName: kids ? kidName.trim() : '', parentPin: kids ? parentPin.trim() : '' }
+            : { email, password: authPassword });
         applySession({ token: j.token, user: j.user, source: 'backend' });
+        finishSignup(j.user);
         Alert.alert('Signed in', 'Welcome, ' + j.user.name + ' (backend account).');
         return;
       }
@@ -252,11 +280,15 @@ export default function App() {
         const salt = Math.random().toString(16).slice(2) + Date.now().toString(16);
         const handle = '@' + (name.toLowerCase().replace(/[^a-z0-9_]+/g, '') || 'rowdy');
         accounts.push({ name, email, handle, salt,
-          hash: localHash(authPassword, salt), providers: ['email'], createdAt: Date.now() });
+          hash: localHash(authPassword, salt), providers: ['email'], createdAt: Date.now(),
+          accountType: signupType, kidName: kids ? kidName.trim() : '' });
         await AsyncStorage.setItem('rowdyAccounts.v1', JSON.stringify(accounts));
         applySession({ token: 'local-' + salt, source: 'device',
-          user: { id: 'local_' + email, name, email, handle, providers: ['email'] } });
-        Alert.alert('Account created', 'Device-local account. Connect a backend for backend accounts + Google/GitHub.');
+          user: { id: 'local_' + email, name, email, handle, providers: ['email'],
+            accountType: signupType, kidName: kids ? kidName.trim() : '' } });
+        finishSignup(null);
+        Alert.alert('Account created', (kids ? 'Kids Safe' : 'Adult') +
+          ' device-local account. Connect a backend for backend accounts + Google/GitHub.');
       } else {
         const account = accounts.find((a) => a.email === email);
         if (!account) { Alert.alert('Account', 'No device-local account for that email. Create one first.'); return; }
@@ -636,6 +668,72 @@ export default function App() {
         </ScrollView>
       )}
 
+
+      {tab === 'signup' && (
+        <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+          <Text style={s.h1}>Create account</Text>
+          <Text style={s.muted}>Pick who the account is for:</Text>
+          {/* Adult | Kids Safe toggle like Ji's photo */}
+          <View style={s.signupToggle} accessibilityRole="tablist">
+            <TouchableOpacity style={[s.signupToggleBtn, signupType === 'adult' && s.signupAdultOn]}
+              onPress={() => setSignupType('adult')} accessibilityRole="tab"
+              accessibilityState={{ selected: signupType === 'adult' }}>
+              <Text style={s.signupToggleText}>Adult</Text></TouchableOpacity>
+            <TouchableOpacity style={[s.signupToggleBtn, signupType === 'kids' && s.signupKidsOn]}
+              onPress={() => setSignupType('kids')} accessibilityRole="tab"
+              accessibilityState={{ selected: signupType === 'kids' }}>
+              <Text style={s.signupToggleText}>Kids Safe</Text></TouchableOpacity>
+          </View>
+          <Text style={s.muted}>{signupType === 'kids'
+            ? '🛡 A parent or guardian creates this account. Kids Safe is private, parent-approved contacts only, no stranger messages, no outside links.'
+            : 'Your own Rowdy Social account — photo posts, stories, reels and short text posts.'}</Text>
+          {session ? (
+            <View style={s.card}>
+              <Text style={s.muted}>You are signed in as {session.user.name} (
+                {session.user.accountType === 'kids' ? 'Kids Safe parent account' : 'Adult account'}).</Text>
+              <TouchableOpacity style={s.bigBtn} onPress={() => setTab('profile')}>
+                <Text style={s.bigBtnText}>Go to profile</Text></TouchableOpacity>
+            </View>
+          ) : (
+            <View style={s.card}>
+              <TextInput style={s.input} placeholder={signupType === 'kids' ? 'Parent name' : 'Name'}
+                value={authName} onChangeText={setAuthName} autoComplete="name" />
+              {signupType === 'kids' && (
+                <TextInput style={s.input} placeholder="Kid display name" value={kidName}
+                  onChangeText={setKidName} />)}
+              <TextInput style={s.input} placeholder={signupType === 'kids' ? 'Parent email' : 'Email'}
+                value={authEmail} onChangeText={setAuthEmail} autoCapitalize="none"
+                keyboardType="email-address" autoComplete="email" />
+              <TextInput style={s.input}
+                placeholder={(signupType === 'kids' ? 'Parent password' : 'Password') + ' (8+ characters)'}
+                value={authPassword} onChangeText={setAuthPassword} secureTextEntry autoComplete="password" />
+              <TextInput style={s.input} placeholder="Confirm password" value={authConfirm}
+                onChangeText={setAuthConfirm} secureTextEntry autoComplete="password" />
+              {signupType === 'kids' && (
+                <TextInput style={s.input} placeholder="Parent PIN (4-8 digits)" value={parentPin}
+                  onChangeText={setParentPin} secureTextEntry keyboardType="number-pad" />)}
+              <TouchableOpacity style={s.checkRow} onPress={() => setAuthAgree(!authAgree)}
+                accessibilityRole="checkbox" accessibilityState={{ checked: authAgree }}>
+                <Text style={s.checkBox}>{authAgree ? '☑' : '☐'}</Text>
+                <Text style={[s.muted, { flex: 1 }]}>{signupType === 'kids'
+                  ? 'I am the parent or guardian creating this Kids Safe account.'
+                  : 'I am 18 or older.'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.bigBtn, signupType === 'kids' && s.kidsBtn]}
+                onPress={() => emailAuth(true)}>
+                <Text style={s.bigBtnText}>Create {signupType === 'kids' ? 'Kids Safe' : 'Adult'} account</Text>
+              </TouchableOpacity>
+              <Text style={s.muted}>{apiUrl
+                ? 'Account is created on your connected backend.'
+                : 'No backend connected: device-local account on this phone. Connect a backend in Profile for backend accounts.'}
+                {' '}Passwords are hashed, never stored plain.</Text>
+              <TouchableOpacity style={[s.bigBtn, s.ghostBtn]} onPress={() => setTab('profile')}>
+                <Text style={s.bigBtnText}>Already have an account? Sign in</Text></TouchableOpacity>
+            </View>
+          )}
+        </ScrollView>
+      )}
+
       {tab === 'profile' && (
         <ScrollView contentContainerStyle={s.page}>
           <View style={[s.avatar, s.bigAvatar, { backgroundColor: me.profile.color }]}>
@@ -719,7 +817,7 @@ export default function App() {
                   onChangeText={setAuthPassword} secureTextEntry autoComplete="password" />
                 <TouchableOpacity style={s.bigBtn} onPress={() => emailAuth(false)}>
                   <Text style={s.bigBtnText}>Sign in with email</Text></TouchableOpacity>
-                <TouchableOpacity style={[s.bigBtn, s.ghostBtn]} onPress={() => emailAuth(true)}>
+                <TouchableOpacity style={[s.bigBtn, s.ghostBtn]} onPress={() => setTab('signup')}>
                   <Text style={s.bigBtnText}>Create account</Text></TouchableOpacity>
                 <Text style={s.muted}>Passwords are hashed, never stored plain. No email
                   verification or password reset yet (docs/AUTH.md).</Text>
@@ -846,6 +944,14 @@ const s = StyleSheet.create({
   gridPlay: { color: '#fff', fontSize: 36, textAlign: 'center' },
   gridCaption: { color: '#fff', fontSize: 11, fontWeight: '700', lineHeight: 15 },
   searchInput: { fontSize: 16, borderRadius: 14 },
+  signupToggle: { flexDirection: 'row', backgroundColor: '#1c1c22', borderRadius: 999, padding: 4, marginVertical: 14 },
+  signupToggleBtn: { flex: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center', minHeight: 58, justifyContent: 'center' },
+  signupAdultOn: { backgroundColor: '#dc2626' },
+  signupKidsOn: { backgroundColor: '#14b8a6' },
+  signupToggleText: { color: '#fff', fontWeight: '800', fontSize: 19 },
+  kidsBtn: { backgroundColor: '#14b8a6' },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, minHeight: 44 },
+  checkBox: { color: '#fff7ed', fontSize: 24 },
   chip: { backgroundColor: '#1f1f2a', borderWidth: 1, borderColor: '#2b2b38', borderRadius: 999,
     paddingHorizontal: 14, paddingVertical: 9, marginRight: 8, marginBottom: 8 },
   chipOn: { backgroundColor: '#db2777', borderColor: '#db2777' },

@@ -86,7 +86,9 @@ def auth_providers():
 def public_user(u):
     return {"id": u["id"], "name": u["name"], "email": u["email"],
             "handle": u["handle"], "providers": list(u["providers"]),
-            "createdAt": u["createdAt"]}
+            "createdAt": u["createdAt"],
+            "accountType": u.get("accountType", "adult"),
+            "kidName": u.get("kidName", "")}
 
 
 def hash_password(password):
@@ -713,12 +715,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(422, {"error": "That email does not look right."})
             if len(password) < 8:
                 return self.send_json(422, {"error": "Password needs 8+ characters."})
+            account_type = "kids" if b.get("accountType") == "kids" else "adult"
+            kid_name = clean(b.get("kidName"), 40)
+            parent_pin = str(b.get("parentPin") or "")
+            if account_type == "kids" and not kid_name:
+                return self.send_json(422, {"error": "Add the kid display name."})
+            if account_type == "kids" and not re.fullmatch(r"\d{4,8}", parent_pin):
+                return self.send_json(422, {"error": "Parent PIN needs 4-8 digits."})
             if any(u["email"] == email for u in store["users"]):
                 return self.send_json(409, {"error": "That email already has an account. Sign in instead."})
             user = {"id": make_id("user"), "name": name, "email": email,
                     "handle": make_handle(email, name),
                     "passwordHash": hash_password(password),
                     "providers": ["email"], "oauth": {},
+                    "accountType": account_type,
+                    "kidName": kid_name if account_type == "kids" else "",
+                    "parentPinHash": hash_password(parent_pin) if account_type == "kids" else None,
                     "createdAt": int(time.time() * 1000)}
             store["users"].append(user)
             return self.send_json(201, {"user": public_user(user),

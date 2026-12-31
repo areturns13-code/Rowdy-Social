@@ -1,5 +1,11 @@
 # Rowdy Social — Login: email, Google, GitHub
 
+Create account: website `website/signup.html` (Sign up in the sidebar) and
+the app signup screen, both with a big **Adult | Kids Safe** toggle.
+Adult accounts confirm 18+. Kids Safe accounts are created by a
+parent/guardian (parent name/email/password, kid display name, 4-8 digit
+parent PIN, hashed server-side/device) and open in Kids Safe mode.
+
 Three ways to sign in, on the website (`website/login.html`, Login in the
 sidebar) and in the Expo app (Profile tab → Account card):
 
