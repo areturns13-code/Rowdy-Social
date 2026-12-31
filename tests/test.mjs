@@ -749,20 +749,33 @@ test('first post: cool gradient button, not a word link (website + app)', () => 
 
 test('cool login screen: blue waves, toggle, Google/GitHub/email (website + app)', () => {
   const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
-  for (const n of ['loginwrap', 'loginwaves', 'loginAdult', 'loginKids',
+  for (const n of ['loginwrap', 'parkscene', 'parkfountain', 'loginAdult', 'loginKids',
                    'Username or E-mail', 'Forgot password?', 'Or sign-in with Google',
                    'Or sign-in with GitHub', 'Not a member yet?', 'Register'])
     assert.ok(web.includes(n), n);
   const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
   for (const n of ['.loginwrap{', '.loginbtn{', '#22c55e', '.logingoogle{',
-                   '@keyframes loginWaves', 'animation:loginWaves', '.signupwrap::before',
+                   '@keyframes waterJet', '@keyframes firefly', '@keyframes birdsFly', '.parkfountain',
                    'prefers-reduced-motion'])
     assert.ok(css.includes(n), n);
   const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
-  for (const n of ["tab === 'login'", 'loginType', 'loginWave', 'Username or E-mail',
+  for (const n of ["tab === 'login'", 'loginType', 'ParkScene', 'parkFountain', 'Username or E-mail',
                    'Forgot password?', 'Or sign-in with Google', 'Or sign-in with GitHub',
                    'Not a member yet?'])
     assert.ok(app.includes(n), n);
+});
+
+test('animated park fountain night background on login + signup (original, no Pokemon assets)', () => {
+  const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  assert.ok((web.match(/parkScene\(\)/g) || []).length >= 3, 'scene on login + signup');
+  for (const n of ['parkmoon','parklamp','parkfountain','parkowl','parkcat','parkbirds','fireflies'])
+    assert.ok(web.includes(n) && css.includes('.' + n), n);
+  for (const n of ['@keyframes waterJet','@keyframes dropFall','@keyframes ripple','@keyframes lampFlicker','@keyframes catTail'])
+    assert.ok(css.includes(n), n);
+  assert.ok(app.includes('function ParkScene()') && app.includes('Animated.loop'));
+  assert.ok(!/pokemon|pikachu/i.test(web + css + app), 'no Pokemon assets/branding in scene code');
 });
 
 console.log(`\n${passed} tests passed`);

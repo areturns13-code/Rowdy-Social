@@ -1162,10 +1162,25 @@
             });
         });
     }
+    /* Original animated park-fountain night scene for login/signup.
+       Generic silhouettes only (owl/cat/birds) — no licensed characters. */
+    function parkScene() {
+        return '<div class="parkscene" aria-hidden="true">' +
+            '<span class="parkmoon"></span><span class="parkstars"></span>' +
+            '<span class="parktree left"></span><span class="parktree right"></span>' +
+            '<span class="parkowl"><i></i></span><span class="parkbirds"><i></i><i></i><i></i></span>' +
+            '<span class="parklamp left"><i></i></span><span class="parklamp right"><i></i></span>' +
+            '<span class="parkhedge left"></span><span class="parkhedge right"></span>' +
+            '<span class="parkfountain"><i class="jet center"></i><i class="jet left"></i><i class="jet right"></i>' +
+            '<i class="drop d1"></i><i class="drop d2"></i><i class="drop d3"></i><i class="drop d4"></i>' +
+            '<i class="basin"></i><i class="ripple r1"></i><i class="ripple r2"></i></span>' +
+            '<span class="parkcat"><i></i></span><span class="parkpath"></span>' +
+            '<span class="fireflies"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>';
+    }
     function renderLogin() {
         var backend = apiUrl();
         if (session) {
-            main.innerHTML = '<div class="loginwrap"><div class="loginwaves" aria-hidden="true"></div>' +
+            main.innerHTML = '<div class="loginwrap">' + parkScene() + '' +
                 '<div class="logincard"><div class="loginlogo">R</div><h1>Account</h1>' +
                 '<div class="railprofile loginprofile">' + avatar(session.user.name, me().profile.color, 56) +
                 '<div><strong>' + esc(session.user.name) + '</strong><br><small>' +
@@ -1197,7 +1212,7 @@
         var type = /[?&]type=kids/.test(location.search) || db.mode === 'kids' ? 'kids' : 'adult';
         function draw() {
             var kids = type === 'kids';
-            main.innerHTML = '<div class="loginwrap"><div class="loginwaves" aria-hidden="true"></div>' +
+            main.innerHTML = '<div class="loginwrap">' + parkScene() + '' +
                 '<div class="logincard">' +
                 '<div class="loginlogo">R</div><h1>Login</h1>' +
                 '<p class="loginsub">Please enter your Login and your Password</p>' +
@@ -1344,7 +1359,7 @@
         var type = /[?&]type=kids/.test(location.search) || db.mode === 'kids' ? 'kids' : 'adult';
         function draw() {
             var kids = type === 'kids';
-            main.innerHTML = '<div class="signupwrap"><h1>Create account</h1>' +
+            main.innerHTML = '<div class="signupwrap">' + parkScene() + '<h1>Create account</h1>' +
                 '<p class="sub">Pick who the account is for:</p>' +
                 '<div class="signuptoggle" role="group" aria-label="Account type">' +
                 '<button type="button" id="signupAdult" class="signuptogglebtn' + (!kids ? ' on adult' : '') +

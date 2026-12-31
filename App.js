@@ -5,7 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, Alert, FlatList, Dimensions, Linking,
+  SafeAreaView, Alert, FlatList, Dimensions, Linking, Animated,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import core from './shared/core.js';
@@ -42,6 +42,41 @@ function samples(mode) {
 function freshDb() {
   return { mode: 'adult', adult: samples('adult'), kids: samples('kids'),
     parental: { pinHash: null, approvedContacts: [], commentsOn: true, screenMinutes: 0 } };
+}
+
+
+/* Original animated park-fountain night scene (generic silhouettes). */
+function ParkScene() {
+  const glow = useRef(new Animated.Value(0)).current;
+  const drift = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const a = Animated.loop(Animated.sequence([
+      Animated.timing(glow, { toValue: 1, duration: 1600, useNativeDriver: true }),
+      Animated.timing(glow, { toValue: 0, duration: 1600, useNativeDriver: true })]));
+    const b = Animated.loop(Animated.sequence([
+      Animated.timing(drift, { toValue: 1, duration: 4200, useNativeDriver: true }),
+      Animated.timing(drift, { toValue: 0, duration: 4200, useNativeDriver: true })]));
+    a.start(); b.start(); return () => { a.stop(); b.stop(); };
+  }, [glow, drift]);
+  const firefly = (left, top, delay) => (
+    <Animated.View key={left + top} style={[s.parkFirefly, { left, top,
+      opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [.35, 1] }),
+      transform: [{ translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [-8, 18] }) },
+        { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [delay, -22 - delay] }) }] }]} />);
+  return (<View pointerEvents="none" style={s.parkScene}>
+    <View style={s.parkMoon} /><View style={[s.parkTree, s.parkTreeL]} /><View style={[s.parkTree, s.parkTreeR]} />
+    <View style={[s.parkLamp, s.parkLampL]}><Animated.View style={[s.parkLampGlow,
+      { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [.72, 1] }) }]} /></View>
+    <View style={[s.parkLamp, s.parkLampR]}><Animated.View style={[s.parkLampGlow,
+      { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [1, .72] }) }]} /></View>
+    <View style={s.parkFountain}><Animated.View style={[s.parkJet,
+      { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [.5, 1] }),
+        transform: [{ scaleY: glow.interpolate({ inputRange: [0, 1], outputRange: [.88, 1.06] }) }] }]} />
+      <View style={s.parkBasin} /></View>
+    <View style={s.parkOwl}><View style={s.parkEye} /><View style={[s.parkEye, { left: 20 }]} /></View>
+    <View style={s.parkCat}><View style={s.parkCatHead} /></View>
+    {firefly('18%', '58%', 0)}{firefly('72%', '62%', 8)}{firefly('34%', '78%', 4)}{firefly('84%', '80%', 12)}
+  </View>);
 }
 
 export default function App() {
@@ -679,10 +714,7 @@ export default function App() {
 
       {tab === 'login' && (
         <ScrollView contentContainerStyle={s.loginPage} keyboardShouldPersistTaps="handled">
-          {/* Blue waves login screen like Ji's photo */}
-          <View style={[s.loginWave, s.loginWaveA]} />
-          <View style={[s.loginWave, s.loginWaveB]} />
-          <View style={[s.loginWave, s.loginWaveC]} />
+          <ParkScene />
           <View style={s.loginCard}>
             <View style={s.loginLogo}><Text style={s.loginLogoText}>R</Text></View>
             <Text style={s.loginTitle}>Login</Text>
@@ -744,8 +776,9 @@ export default function App() {
       )}
 
       {tab === 'signup' && (
-        <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-          <Text style={s.h1}>Create account</Text>
+        <ScrollView contentContainerStyle={s.signupPage} keyboardShouldPersistTaps="handled">
+          <ParkScene />
+          <Text style={[s.h1, s.parkTitle]}>Create account</Text>
           <Text style={s.muted}>Pick who the account is for:</Text>
           {/* Adult | Kids Safe toggle like Ji's photo */}
           <View style={s.signupToggle} accessibilityRole="tablist">
@@ -1039,7 +1072,7 @@ const s = StyleSheet.create({
   gridPlay: { color: '#fff', fontSize: 36, textAlign: 'center' },
   gridCaption: { color: '#fff', fontSize: 11, fontWeight: '700', lineHeight: 15 },
   searchInput: { fontSize: 16, borderRadius: 14 },
-  loginPage: { flexGrow: 1, backgroundColor: '#1d4ed8', padding: 22, paddingTop: 44,
+  loginPage: { flexGrow: 1, backgroundColor: '#0b2347', padding: 22, paddingTop: 44,
     paddingBottom: 110, justifyContent: 'center', overflow: 'hidden' },
   loginWave: { position: 'absolute', borderRadius: 999, backgroundColor: 'rgba(96,165,250,0.35)' },
   loginWaveA: { width: 420, height: 300, top: -110, right: -140 },
@@ -1071,6 +1104,23 @@ const s = StyleSheet.create({
   loginG: { color: '#fbbc05', fontWeight: '900', fontSize: 17 },
   loginRegister: { color: 'rgba(255,255,255,0.85)', fontSize: 14.5, textAlign: 'center', marginTop: 18 },
   loginRegisterLink: { color: '#93c5fd', fontWeight: '900' },
+  parkScene: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
+  parkMoon: { position: 'absolute', right: 34, top: 42, width: 54, height: 54, borderRadius: 27, backgroundColor: '#fef9c3' },
+  parkTree: { position: 'absolute', bottom: 90, width: 130, height: 330, borderRadius: 70, backgroundColor: 'rgba(20,83,45,0.82)' },
+  parkTreeL: { left: -58 }, parkTreeR: { right: -58 },
+  parkLamp: { position: 'absolute', bottom: 150, width: 7, height: 230, backgroundColor: '#111827' },
+  parkLampL: { left: 42 }, parkLampR: { right: 42 },
+  parkLampGlow: { position: 'absolute', left: -14, top: -28, width: 34, height: 34, borderRadius: 17, backgroundColor: '#fde68a' },
+  parkFountain: { position: 'absolute', left: '18%', right: '18%', bottom: 34, height: 190, alignItems: 'center' },
+  parkJet: { width: 7, height: 128, borderRadius: 4, backgroundColor: 'rgba(186,230,253,0.9)' },
+  parkBasin: { width: '100%', height: 58, borderRadius: 999, backgroundColor: 'rgba(3,105,161,0.9)', borderWidth: 8, borderColor: '#334155' },
+  parkOwl: { position: 'absolute', left: 34, top: 190, width: 36, height: 44, borderRadius: 20, backgroundColor: '#0b1220' },
+  parkEye: { position: 'absolute', left: 8, top: 14, width: 6, height: 6, borderRadius: 3, backgroundColor: '#fde68a' },
+  parkCat: { position: 'absolute', right: 54, bottom: 92, width: 56, height: 28, borderRadius: 20, backgroundColor: '#050914' },
+  parkCatHead: { position: 'absolute', left: -12, top: -14, width: 28, height: 26, borderRadius: 14, backgroundColor: '#050914' },
+  parkFirefly: { position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: '#fef08a' },
+  signupPage: { flexGrow: 1, backgroundColor: '#0b2347', padding: 20, paddingTop: 34 },
+  parkTitle: { color: '#fff' },
   signupToggle: { flexDirection: 'row', backgroundColor: '#1c1c22', borderRadius: 999, padding: 4, marginVertical: 14 },
   signupToggleBtn: { flex: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center', minHeight: 58, justifyContent: 'center' },
   signupAdultOn: { backgroundColor: '#dc2626' },
