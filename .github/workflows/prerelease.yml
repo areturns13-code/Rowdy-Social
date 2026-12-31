@@ -1,0 +1,20 @@
+# Rowdy Social — Pre-release candidate: Android APK + Mac app, published as a GitHub pre-release.
+# Run manually (Actions > Prerelease > Run workflow) or push a tag
+# like v1.0.0-prerelease.1. Builds are unsigned (see docs/RELEASE.md). No iPhone build.
+name: Prerelease
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*-rc*', 'v*-prerelease*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/release.yml
+    with:
+      channel: prerelease
+    permissions:
+      contents: write
