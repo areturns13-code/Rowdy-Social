@@ -984,8 +984,9 @@ interface Element {
   function renderLogin(): void {
     var backend = apiUrl();
     if (session) {
-      main.innerHTML = '<h1>Account</h1><section class="card authcard">' +
-        '<div class="railprofile">' + avatar(session.user.name, me().profile.color, 56) +
+      main.innerHTML = '<div class="loginwrap"><div class="loginwaves" aria-hidden="true"></div>' +
+        '<div class="logincard"><div class="loginlogo">R</div><h1>Account</h1>' +
+        '<div class="railprofile loginprofile">' + avatar(session.user.name, me().profile.color, 56) +
         '<div><strong>' + esc(session.user.name) + '</strong><br><small>' +
         esc(session.user.handle) + (session.user.email ? ' · ' + esc(session.user.email) : '') +
         '</small></div></div>' +
@@ -997,7 +998,7 @@ interface Element {
         'create their own Google/GitHub accounts.</p>' +
         '<div class="composerrow"><a class="btn" href="profile.html">Go to profile</a>' +
         '<button class="btn ghost" id="signOut">Sign out</button></div>' +
-        '<p class="hint" id="authStatus"></p></section>';
+        '<p class="hint" id="authStatus"></p></div></div>';
       document.getElementById('signOut').onclick = function () {
         var done = function () { saveSession(null); chrome(); renderLogin(); toast('Signed out.'); };
         if (session && session.source === 'backend' && backend)
@@ -1006,123 +1007,122 @@ interface Element {
       };
       return;
     }
-    main.innerHTML = '<h1>Login</h1><p class="sub">Email, Google, or GitHub. ' +
-      (backend
-        ? 'Accounts live on your connected backend: <code>' + esc(backend) + '</code>.'
-        : 'No backend connected, so email accounts are <strong>device-local</strong> ' +
-          'in this browser. Connect a backend on the <a href="languages.html">Languages</a> ' +
-          'page for backend accounts + Google/GitHub.') + '</p>' +
-      '<section class="card authcard"><h2>Continue with</h2>' +
-      '<div class="oauthrow">' +
-      '<button class="btn oauth" id="googleBtn"><span class="oauthg">G</span> Continue with Google</button>' +
-      '<button class="btn oauth" id="githubBtn"><span class="oauthg">◆</span> Continue with GitHub</button></div>' +
-      '<p class="hint" id="oauthStatus">Checking Google/GitHub setup…</p></section>' +
-      '<div class="grid2">' +
-      '<section class="card authcard"><h2>Sign in with email</h2><form id="loginForm" class="formgrid">' +
-      '<label>Email<input id="loginEmail" type="email" autocomplete="email" required></label>' +
-      '<label>Password<input id="loginPassword" type="password" autocomplete="current-password" required></label>' +
-      '<button class="btn">Sign in</button></form></section>' +
-      '<section class="card authcard"><h2>Create account</h2>' +
-      '<p class="hint">New here? Use the <a href="signup.html">Create account screen</a> ' +
-      'with the Adult / Kids Safe toggle.</p><form id="registerForm" class="formgrid">' +
-      '<label>Name<input id="regName" autocomplete="name" required></label>' +
-      '<label>Email<input id="regEmail" type="email" autocomplete="email" required></label>' +
-      '<label>Password (8+ characters)<input id="regPassword" type="password" autocomplete="new-password" required></label>' +
-      '<button class="btn">Create account</button></form></section></div>' +
-      '<p class="hint" id="authStatus"></p>' +
-      '<p class="hint">Passwords are hashed, never stored plain. No email verification ' +
-      'or password reset yet — that needs a mail sender (docs/AUTH.md). ' +
-      'Kids Safe: a parent signs in; kids do not create Google/GitHub accounts.</p>';
-    function status(msg: string): void {
-      var el = document.getElementById('authStatus'); if (el) el.textContent = msg;
-    }
-    function oauthStatus(msg: string): void {
-      var el = document.getElementById('oauthStatus'); if (el) el.textContent = msg;
-    }
-    function oauth(provider: string): void {
-      var label = provider === 'google' ? 'Google' : 'GitHub';
-      if (!backend) {
-        oauthStatus(label + ' is setup-needed: connect the Node/Python backend ' +
-          '(Languages page), then add your ' + label + ' OAuth client ID/secret to its env. ' +
-          'Email sign-in above works now.');
-        return;
+    /* Cool login screen like Ji's photo: blue waves, centered card,
+       Username or E-mail + Password, Forgot password?, green Login
+       button, black Google button, Register link — plus the Adult |
+       Kids Safe toggle and GitHub. Google/GitHub stay setup-needed
+       honest until Ji's OAuth apps are on a hosted backend. */
+    var type: AppMode = /[?&]type=kids/.test(location.search) || db.mode === 'kids' ? 'kids' : 'adult';
+    function draw(): void {
+      var kids = type === 'kids';
+      main.innerHTML = '<div class="loginwrap"><div class="loginwaves" aria-hidden="true"></div>' +
+        '<div class="logincard">' +
+        '<div class="loginlogo">R</div><h1>Login</h1>' +
+        '<p class="loginsub">Please enter your Login and your Password</p>' +
+        '<div class="signuptoggle logintoggle" role="group" aria-label="Account type">' +
+        '<button type="button" id="loginAdult" class="signuptogglebtn' + (!kids ? ' on adult' : '') +
+        '" aria-pressed="' + (!kids) + '">Adult</button>' +
+        '<button type="button" id="loginKids" class="signuptogglebtn' + (kids ? ' on kids' : '') +
+        '" aria-pressed="' + kids + '">Kids Safe</button></div>' +
+        (kids ? '<p class="loginnote">🛡 Parent sign-in for Kids Safe. Kids do not create ' +
+          'their own Google/GitHub accounts.</p>' : '') +
+        '<form id="loginForm" class="loginform" aria-label="Sign in with email">' +
+        '<label class="loginfield"><span aria-hidden="true">👤</span>' +
+        '<input id="loginEmail" type="text" autocomplete="username" required ' +
+        'placeholder="' + (kids ? 'Parent username or E-mail' : 'Username or E-mail') + '"></label>' +
+        '<label class="loginfield"><span aria-hidden="true">🔑</span>' +
+        '<input id="loginPassword" type="password" autocomplete="current-password" required ' +
+        'placeholder="Password"></label>' +
+        '<div class="loginforgotrow"><button type="button" class="loginforgot" id="forgotBtn">' +
+        'Forgot password?</button></div>' +
+        '<button class="loginbtn' + (kids ? ' kids' : '') + '">Login</button></form>' +
+        '<button class="logingoogle" id="googleBtn"><span class="loging">G</span> Or sign-in with Google</button>' +
+        '<button class="logingithub" id="githubBtn"><span class="loging">◆</span> Or sign-in with GitHub</button>' +
+        '<p class="loginregister">Not a member yet? <a href="signup.html' +
+        (kids ? '?type=kids' : '') + '">Register</a></p>' +
+        '<p class="hint loginstatus" id="oauthStatus">Checking Google/GitHub setup…</p>' +
+        '<p class="hint loginstatus" id="authStatus"></p>' +
+        '<p class="hint loginstatus">' + (backend
+          ? 'Accounts live on your connected backend.'
+          : 'No backend connected: email accounts are <strong>device-local</strong> in this browser.') +
+        ' Passwords are hashed, never stored plain.</p>' +
+        '</div></div>';
+      document.getElementById('loginAdult').onclick = function () { type = 'adult'; draw(); };
+      document.getElementById('loginKids').onclick = function () { type = 'kids'; draw(); };
+      function status(msg: string): void {
+        var el = document.getElementById('authStatus'); if (el) el.textContent = msg;
       }
-      authApi('/api/auth/providers').then(function (j: any) {
-        var info = j.providers[provider];
-        if (!info || info.setupNeeded) {
-          oauthStatus(label + ' is setup-needed on your backend: set ' +
-            (info ? info.env.join(' + ') : 'the OAuth env vars') +
-            ' and use callback ' + backend + (info ? info.callbackPath : '') +
-            ' in your ' + label + ' OAuth app. See docs/AUTH.md.');
+      function oauthStatus(msg: string): void {
+        var el = document.getElementById('oauthStatus'); if (el) el.textContent = msg;
+      }
+      document.getElementById('forgotBtn').onclick = function () {
+        status('Password reset is not ready yet — it needs a mail sender (docs/AUTH.md). ' +
+          'Sign in with Google/GitHub if you used those, or create a new account.');
+      };
+      function oauth(provider: string): void {
+        var label = provider === 'google' ? 'Google' : 'GitHub';
+        if (!backend) {
+          oauthStatus(label + ' is setup-needed: connect the Node/Python backend ' +
+            '(Languages page), then add your ' + label + ' OAuth client ID/secret to its env. ' +
+            'Email sign-in works now.');
           return;
         }
-        location.href = backend.replace(/\/$/, '') + '/api/auth/' + provider;
-      }).catch(function (e: Error) { oauthStatus('Could not check backend: ' + e.message); });
+        authApi('/api/auth/providers').then(function (j: any) {
+          var info = j.providers[provider];
+          if (!info || info.setupNeeded) {
+            oauthStatus(label + ' is setup-needed on your backend: set ' +
+              (info ? info.env.join(' + ') : 'the OAuth env vars') +
+              ' and use callback ' + backend + (info ? info.callbackPath : '') +
+              ' in your ' + label + ' OAuth app. See docs/AUTH.md.');
+            return;
+          }
+          location.href = backend.replace(/\/$/, '') + '/api/auth/' + provider;
+        }).catch(function (e: Error) { oauthStatus('Could not check backend: ' + e.message); });
+      }
+      document.getElementById('googleBtn').onclick = function () { oauth('google'); };
+      document.getElementById('githubBtn').onclick = function () { oauth('github'); };
+      if (!backend) oauthStatus('Google/GitHub: setup-needed (connect a backend + OAuth app). Email works now.');
+      else authApi('/api/auth/providers').then(function (j: any) {
+        var g = j.providers.google, gh = j.providers.github;
+        oauthStatus('Google: ' + (g.configured ? 'ready ✓' : 'setup-needed') +
+          ' · GitHub: ' + (gh.configured ? 'ready ✓' : 'setup-needed') +
+          ' · Email: ready ✓');
+      }).catch(function () { oauthStatus('Backend not reachable — email will use this device only if you disconnect it.'); });
+      document.getElementById('loginForm').onsubmit = function (e) {
+        e.preventDefault();
+        var ident = document.getElementById('loginEmail').value.trim().toLowerCase();
+        var password = document.getElementById('loginPassword').value;
+        var finish = function (user: AuthUser, token: string, source: string): void {
+          if (user.accountType === 'kids' || kids) {
+            db.mode = 'kids'; db.kidsStartedAt = Date.now();
+            if (user.kidName) { db.kids.profile.name = user.kidName; db.kids.profile.isPrivate = true; }
+          } else db.mode = 'adult';
+          saveSession({ token: token, user: user, source: source });
+          save(); chrome(); renderLogin();
+          toast('Welcome back, ' + user.name + '!');
+        };
+        if (backend) {
+          status('Signing in…');
+          authApi('/api/auth/login', { email: ident, identifier: ident, password: password })
+            .then(function (j: any) { finish(j.user, j.token, 'backend'); })
+            .catch(function (err: Error) { status(err.message); });
+          return;
+        }
+        var account = localAccounts().filter(function (a) {
+          return a.email === ident || a.handle.toLowerCase() === ident ||
+            a.handle.toLowerCase() === '@' + ident || a.name.toLowerCase() === ident;
+        })[0];
+        if (!account) { status('No device-local account for that username/email. Register first.'); return; }
+        hashLocal(password, account.salt).then(function (hash) {
+          if (hash !== account.hash) { status('Username/email or password is wrong.'); return; }
+          finish({ id: 'local_' + account.email, name: account.name, email: account.email,
+            handle: account.handle, providers: account.providers,
+            accountType: account.accountType, kidName: account.kidName },
+            'local-' + account.salt, 'device');
+        });
+      };
     }
-    document.getElementById('googleBtn').onclick = function () { oauth('google'); };
-    document.getElementById('githubBtn').onclick = function () { oauth('github'); };
-    if (!backend) oauthStatus('Google/GitHub: setup-needed (connect a backend + OAuth app). Email works now.');
-    else authApi('/api/auth/providers').then(function (j: any) {
-      var g = j.providers.google, gh = j.providers.github;
-      oauthStatus('Google: ' + (g.configured ? 'ready ✓' : 'setup-needed') +
-        ' · GitHub: ' + (gh.configured ? 'ready ✓' : 'setup-needed') +
-        ' · Email: ready ✓');
-    }).catch(function () { oauthStatus('Backend not reachable — email will use this device only if you disconnect it.'); });
-
-    document.getElementById('registerForm').onsubmit = function (e) {
-      e.preventDefault();
-      var name = C.cleanText(document.getElementById('regName').value, 40);
-      var email = document.getElementById('regEmail').value.trim().toLowerCase();
-      var password = document.getElementById('regPassword').value;
-      if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) { status('Add your name + a real email.'); return; }
-      if (password.length < 8) { status('Password needs 8+ characters.'); return; }
-      if (backend) {
-        status('Creating account on backend…');
-        authApi('/api/auth/register', { name: name, email: email, password: password })
-          .then(function (j: any) {
-            saveSession({ token: j.token, user: j.user, source: 'backend' });
-            chrome(); renderLogin(); toast('Account created. Welcome, ' + j.user.name + '!');
-          }).catch(function (err: Error) { status(err.message); });
-        return;
-      }
-      var accounts = localAccounts();
-      if (accounts.some(function (a) { return a.email === email; })) {
-        status('That email already has a device-local account. Sign in instead.'); return;
-      }
-      var salt = Math.random().toString(16).slice(2) + Date.now().toString(16);
-      hashLocal(password, salt).then(function (hash) {
-        var handle = '@' + (name.toLowerCase().replace(/[^a-z0-9_]+/g, '') || 'rowdy');
-        var account: LocalAccount = { name: name, email: email, handle: handle,
-          salt: salt, hash: hash, providers: ['email'], createdAt: Date.now() };
-        accounts.push(account); saveLocalAccounts(accounts);
-        saveSession({ token: 'local-' + salt, source: 'device',
-          user: { id: 'local_' + email, name: name, email: email, handle: handle, providers: ['email'] } });
-        chrome(); renderLogin(); toast('Device-local account created. Welcome, ' + name + '!');
-      });
-    };
-    document.getElementById('loginForm').onsubmit = function (e) {
-      e.preventDefault();
-      var email = document.getElementById('loginEmail').value.trim().toLowerCase();
-      var password = document.getElementById('loginPassword').value;
-      if (backend) {
-        status('Signing in…');
-        authApi('/api/auth/login', { email: email, password: password })
-          .then(function (j: any) {
-            saveSession({ token: j.token, user: j.user, source: 'backend' });
-            chrome(); renderLogin(); toast('Welcome back, ' + j.user.name + '!');
-          }).catch(function (err: Error) { status(err.message); });
-        return;
-      }
-      var account = localAccounts().filter(function (a) { return a.email === email; })[0];
-      if (!account) { status('No device-local account for that email. Create one first.'); return; }
-      hashLocal(password, account.salt).then(function (hash) {
-        if (hash !== account.hash) { status('Email or password is wrong.'); return; }
-        saveSession({ token: 'local-' + account.salt, source: 'device',
-          user: { id: 'local_' + email, name: account.name, email: email,
-            handle: account.handle, providers: account.providers } });
-        chrome(); renderLogin(); toast('Welcome back, ' + account.name + '!');
-      });
-    };
+    draw();
   }
 
   /* ---------- create account / signup screen ----------

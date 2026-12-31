@@ -736,11 +736,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(201, {"user": public_user(user),
                                         "token": create_session(user)})
         if url.path == "/api/auth/login":
-            email = str(b.get("email") or "").strip().lower()
-            user = next((u for u in store["users"] if u["email"] == email), None)
+            ident = str(b.get("email") or b.get("identifier") or "").strip().lower()
+            user = next((u for u in store["users"] if u["email"] == ident or
+                         str(u.get("handle") or "").lower() in (ident, "@" + ident) or
+                         str(u.get("name") or "").lower() == ident), None)
             if not user or not user.get("passwordHash") or \
                     not check_password(b.get("password") or "", user["passwordHash"]):
-                return self.send_json(401, {"error": "Email or password is wrong."})
+                return self.send_json(401, {"error": "Username/email or password is wrong."})
             return self.send_json(200, {"user": public_user(user),
                                         "token": create_session(user)})
         if url.path == "/api/auth/logout":

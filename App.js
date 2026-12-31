@@ -66,6 +66,7 @@ export default function App() {
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [signupType, setSignupType] = useState('adult'); // 'adult' | 'kids'
+  const [loginType, setLoginType] = useState('adult'); // login screen toggle
   const [kidName, setKidName] = useState('');
   const [parentPin, setParentPin] = useState('');
   const [authConfirm, setAuthConfirm] = useState('');
@@ -240,7 +241,8 @@ export default function App() {
     const kids = register && signupType === 'kids';
     if (register && !name) { Alert.alert('Account', kids ? 'Add parent name.' : 'Add your name.'); return; }
     if (kids && !kidName.trim()) { Alert.alert('Account', 'Add the kid display name.'); return; }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) { Alert.alert('Account', 'That email does not look right.'); return; }
+    if (register && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) { Alert.alert('Account', 'That email does not look right.'); return; }
+    if (!register && !email) { Alert.alert('Account', 'Add your username or email.'); return; }
     if (authPassword.length < 8) { Alert.alert('Account', 'Password needs 8+ characters.'); return; }
     if (register && authPassword !== authConfirm) { Alert.alert('Account', 'Passwords do not match.'); return; }
     if (kids && !/^\d{4,8}$/.test(parentPin.trim())) { Alert.alert('Account', 'Parent PIN needs 4-8 digits.'); return; }
@@ -249,7 +251,10 @@ export default function App() {
         : 'Please confirm you are 18 or older.'); return;
     }
     const finishSignup = (user) => {
-      if (!register) return;
+      if (!register) {
+        mutate((d) => { d.mode = (user && user.accountType === 'kids') || loginType === 'kids' ? 'kids' : 'adult'; });
+        setTab('home'); return;
+      }
       mutate((d) => {
         if (kids) {
           d.kids.profile.name = kidName.trim();
@@ -265,7 +270,7 @@ export default function App() {
         const j = await authRequest(register ? '/api/auth/register' : '/api/auth/login',
           register ? { name, email, password: authPassword, accountType: signupType,
             kidName: kids ? kidName.trim() : '', parentPin: kids ? parentPin.trim() : '' }
-            : { email, password: authPassword });
+            : { email, identifier: email, password: authPassword });
         applySession({ token: j.token, user: j.user, source: 'backend' });
         finishSignup(j.user);
         Alert.alert('Signed in', 'Welcome, ' + j.user.name + ' (backend account).');
@@ -290,10 +295,13 @@ export default function App() {
         Alert.alert('Account created', (kids ? 'Kids Safe' : 'Adult') +
           ' device-local account. Connect a backend for backend accounts + Google/GitHub.');
       } else {
-        const account = accounts.find((a) => a.email === email);
-        if (!account) { Alert.alert('Account', 'No device-local account for that email. Create one first.'); return; }
+        const account = accounts.find((a) => a.email === email ||
+          String(a.handle || '').toLowerCase() === email ||
+          String(a.handle || '').toLowerCase() === '@' + email ||
+          String(a.name || '').toLowerCase() === email);
+        if (!account) { Alert.alert('Account', 'No device-local account for that username/email. Register first.'); return; }
         if (localHash(authPassword, account.salt) !== account.hash) {
-          Alert.alert('Account', 'Email or password is wrong.'); return;
+          Alert.alert('Account', 'Username/email or password is wrong.'); return;
         }
         applySession({ token: 'local-' + account.salt, source: 'device',
           user: { id: 'local_' + email, name: account.name, email,
@@ -669,6 +677,72 @@ export default function App() {
       )}
 
 
+      {tab === 'login' && (
+        <ScrollView contentContainerStyle={s.loginPage} keyboardShouldPersistTaps="handled">
+          {/* Blue waves login screen like Ji's photo */}
+          <View style={[s.loginWave, s.loginWaveA]} />
+          <View style={[s.loginWave, s.loginWaveB]} />
+          <View style={[s.loginWave, s.loginWaveC]} />
+          <View style={s.loginCard}>
+            <View style={s.loginLogo}><Text style={s.loginLogoText}>R</Text></View>
+            <Text style={s.loginTitle}>Login</Text>
+            <Text style={s.loginSub}>Please enter your Login and your Password</Text>
+            <View style={s.signupToggle} accessibilityRole="tablist">
+              <TouchableOpacity style={[s.signupToggleBtn, loginType === 'adult' && s.signupAdultOn]}
+                onPress={() => setLoginType('adult')} accessibilityRole="tab"
+                accessibilityState={{ selected: loginType === 'adult' }}>
+                <Text style={s.signupToggleText}>Adult</Text></TouchableOpacity>
+              <TouchableOpacity style={[s.signupToggleBtn, loginType === 'kids' && s.signupKidsOn]}
+                onPress={() => setLoginType('kids')} accessibilityRole="tab"
+                accessibilityState={{ selected: loginType === 'kids' }}>
+                <Text style={s.signupToggleText}>Kids Safe</Text></TouchableOpacity>
+            </View>
+            {loginType === 'kids' && (
+              <Text style={s.loginNote}>🛡 Parent sign-in for Kids Safe. Kids do not create
+                their own Google/GitHub accounts.</Text>)}
+            {session ? (
+              <View>
+                <Text style={s.loginNote}>Signed in as {session.user.name} ({session.user.handle}).</Text>
+                <TouchableOpacity style={s.loginBtn} onPress={() => setTab('profile')}>
+                  <Text style={s.loginBtnText}>Go to profile</Text></TouchableOpacity>
+                <TouchableOpacity style={s.loginGithub} onPress={signOut}>
+                  <Text style={s.loginGoogleText}>Sign out</Text></TouchableOpacity>
+              </View>
+            ) : (
+              <View>
+                <TextInput style={s.loginInput}
+                  placeholder={loginType === 'kids' ? '👤  Parent username or E-mail' : '👤  Username or E-mail'}
+                  placeholderTextColor="rgba(255,255,255,0.85)"
+                  value={authEmail} onChangeText={setAuthEmail} autoCapitalize="none"
+                  autoComplete="username" />
+                <TextInput style={s.loginInput} placeholder="🔑  Password"
+                  placeholderTextColor="rgba(255,255,255,0.85)"
+                  value={authPassword} onChangeText={setAuthPassword} secureTextEntry
+                  autoComplete="password" />
+                <TouchableOpacity style={s.loginForgot} onPress={() => Alert.alert('Forgot password?',
+                  'Password reset is not ready yet — it needs a mail sender (docs/AUTH.md). ' +
+                  'Sign in with Google/GitHub if you used those, or register a new account.')}>
+                  <Text style={s.loginForgotText}>Forgot password?</Text></TouchableOpacity>
+                <TouchableOpacity style={[s.loginBtn, loginType === 'kids' && s.loginBtnKids]}
+                  onPress={() => emailAuth(false)} accessibilityLabel="Sign in with email">
+                  <Text style={s.loginBtnText}>Login</Text></TouchableOpacity>
+                <TouchableOpacity style={s.loginGoogle} onPress={() => oauth('google')}>
+                  <Text style={s.loginGoogleText}><Text style={s.loginG}>G</Text>  Or sign-in with Google</Text></TouchableOpacity>
+                <TouchableOpacity style={s.loginGithub} onPress={() => oauth('github')}>
+                  <Text style={s.loginGoogleText}>◆  Or sign-in with GitHub</Text></TouchableOpacity>
+                <Text style={s.loginRegister}>Not a member yet?{' '}
+                  <Text style={s.loginRegisterLink} onPress={() => {
+                    setSignupType(loginType); setTab('signup'); }}>Register</Text></Text>
+                <Text style={s.loginNote}>{apiUrl
+                  ? 'Accounts live on your connected backend.'
+                  : 'No backend connected: email accounts are device-local here. Google/GitHub are setup-needed until a backend + OAuth app are connected.'}
+                  {' '}Passwords are hashed, never stored plain.</Text>
+              </View>
+            )}
+          </View>
+        </ScrollView>
+      )}
+
       {tab === 'signup' && (
         <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
           <Text style={s.h1}>Create account</Text>
@@ -727,7 +801,7 @@ export default function App() {
                 ? 'Account is created on your connected backend.'
                 : 'No backend connected: device-local account on this phone. Connect a backend in Profile for backend accounts.'}
                 {' '}Passwords are hashed, never stored plain.</Text>
-              <TouchableOpacity style={[s.bigBtn, s.ghostBtn]} onPress={() => setTab('profile')}>
+              <TouchableOpacity style={[s.bigBtn, s.ghostBtn]} onPress={() => setTab('login')}>
                 <Text style={s.bigBtnText}>Already have an account? Sign in</Text></TouchableOpacity>
             </View>
           )}
@@ -829,6 +903,8 @@ export default function App() {
                   onChangeText={setAuthPassword} secureTextEntry autoComplete="password" />
                 <TouchableOpacity style={s.bigBtn} onPress={() => emailAuth(false)}>
                   <Text style={s.bigBtnText}>Sign in with email</Text></TouchableOpacity>
+                <TouchableOpacity style={s.bigBtn} onPress={() => setTab('login')}>
+                  <Text style={s.bigBtnText}>Open login screen</Text></TouchableOpacity>
                 <TouchableOpacity style={[s.bigBtn, s.ghostBtn]} onPress={() => setTab('signup')}>
                   <Text style={s.bigBtnText}>Create account</Text></TouchableOpacity>
                 <Text style={s.muted}>Passwords are hashed, never stored plain. No email
@@ -963,6 +1039,38 @@ const s = StyleSheet.create({
   gridPlay: { color: '#fff', fontSize: 36, textAlign: 'center' },
   gridCaption: { color: '#fff', fontSize: 11, fontWeight: '700', lineHeight: 15 },
   searchInput: { fontSize: 16, borderRadius: 14 },
+  loginPage: { flexGrow: 1, backgroundColor: '#1d4ed8', padding: 22, paddingTop: 44,
+    paddingBottom: 110, justifyContent: 'center', overflow: 'hidden' },
+  loginWave: { position: 'absolute', borderRadius: 999, backgroundColor: 'rgba(96,165,250,0.35)' },
+  loginWaveA: { width: 420, height: 300, top: -110, right: -140 },
+  loginWaveB: { width: 380, height: 280, bottom: 40, left: -160, backgroundColor: 'rgba(37,99,235,0.5)' },
+  loginWaveC: { width: 300, height: 220, top: 300, right: -170, backgroundColor: 'rgba(147,197,253,0.28)' },
+  loginCard: { alignSelf: 'center', width: '100%', maxWidth: 430 },
+  loginLogo: { width: 62, height: 62, borderRadius: 19, backgroundColor: '#e11d48',
+    alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginBottom: 12,
+    shadowColor: '#0f172a', shadowOpacity: 0.4, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } },
+  loginLogoText: { color: '#fff', fontWeight: '900', fontSize: 31 },
+  loginTitle: { color: '#fff', fontWeight: '900', fontSize: 38, textAlign: 'center' },
+  loginSub: { color: 'rgba(255,255,255,0.88)', fontSize: 15, textAlign: 'center', marginTop: 8 },
+  loginNote: { color: '#dbeafe', fontSize: 14, lineHeight: 20, textAlign: 'center', marginVertical: 8 },
+  loginInput: { borderWidth: 1.5, borderColor: 'rgba(191,219,254,0.75)', borderRadius: 9,
+    backgroundColor: 'rgba(30,64,175,0.28)', color: '#fff', fontSize: 16,
+    paddingHorizontal: 14, paddingVertical: 14, marginTop: 13 },
+  loginForgot: { alignSelf: 'flex-end', paddingVertical: 8, paddingHorizontal: 2 },
+  loginForgotText: { color: 'rgba(255,255,255,0.9)', fontSize: 13.5 },
+  loginBtn: { borderWidth: 1.5, borderColor: '#22c55e', backgroundColor: 'rgba(22,163,74,0.2)',
+    borderRadius: 9, paddingVertical: 15, alignItems: 'center', marginTop: 6 },
+  loginBtnKids: { borderColor: '#2dd4bf', backgroundColor: 'rgba(20,184,166,0.2)' },
+  loginBtnText: { color: '#dcfce7', fontWeight: '900', fontSize: 16.5 },
+  loginGoogle: { backgroundColor: '#050505', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.25)',
+    borderRadius: 9, paddingVertical: 15, alignItems: 'center', marginTop: 13 },
+  loginGithub: { backgroundColor: 'rgba(15,23,42,0.72)', borderWidth: 1.5,
+    borderColor: 'rgba(191,219,254,0.4)', borderRadius: 9, paddingVertical: 15,
+    alignItems: 'center', marginTop: 13 },
+  loginGoogleText: { color: '#fff', fontWeight: '800', fontSize: 15.5 },
+  loginG: { color: '#fbbc05', fontWeight: '900', fontSize: 17 },
+  loginRegister: { color: 'rgba(255,255,255,0.85)', fontSize: 14.5, textAlign: 'center', marginTop: 18 },
+  loginRegisterLink: { color: '#93c5fd', fontWeight: '900' },
   signupToggle: { flexDirection: 'row', backgroundColor: '#1c1c22', borderRadius: 999, padding: 4, marginVertical: 14 },
   signupToggleBtn: { flex: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center', minHeight: 58, justifyContent: 'center' },
   signupAdultOn: { backgroundColor: '#dc2626' },

@@ -381,3 +381,84 @@ font-size:19px;padding:16px 10px;border-radius:999px;cursor:pointer;min-height:5
 .firstpostbtn:active{transform:scale(.97)}
 .firstpostplus{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.25);font-size:18px;line-height:1}
 @media(prefers-reduced-motion:reduce){.firstpostbtn{transition:none}.firstposticon{transform:none}}
+
+/* Cool login screen like Ji's photo: blue waves, centered card */
+.loginwrap{position:relative;overflow:hidden;border-radius:24px;min-height:min(820px,calc(100dvh - 40px));
+display:grid;place-items:center;padding:44px 18px 54px;margin:0 auto;max-width:980px;
+background:radial-gradient(720px 460px at 88% -10%,rgba(96,165,250,.55),transparent 62%),
+radial-gradient(640px 520px at -12% 88%,rgba(37,99,235,.5),transparent 60%),
+linear-gradient(150deg,#1d4ed8 0%,#2563eb 42%,#1e40af 100%)}
+.loginwaves{position:absolute;inset:-22%;pointer-events:none;opacity:.5;
+background:radial-gradient(46% 30% at 18% 22%,rgba(147,197,253,.5),transparent 70%),
+radial-gradient(52% 34% at 84% 30%,rgba(59,130,246,.55),transparent 70%),
+radial-gradient(48% 36% at 70% 88%,rgba(29,78,216,.65),transparent 70%),
+radial-gradient(40% 28% at 12% 82%,rgba(96,165,250,.45),transparent 70%);
+transform:rotate(-4deg)}
+.logincard{position:relative;width:min(430px,100%);text-align:center;color:#fff;padding:8px 6px}
+.loginlogo{width:62px;height:62px;margin:0 auto 12px;display:grid;place-items:center;font-size:31px;
+font-weight:900;border-radius:19px;color:#fff;transform:rotate(-4deg);
+background:linear-gradient(135deg,#f59e0b,#f97316,#dc2626,#db2777);
+box-shadow:0 16px 36px rgba(15,23,42,.4),inset 0 1px 0 rgba(255,255,255,.4)}
+.logincard h1{margin:0;font-size:38px;letter-spacing:.2px;text-shadow:0 3px 14px rgba(15,23,42,.35)}
+.loginsub{margin:8px 0 4px;color:rgba(255,255,255,.88);font-size:15px}
+.logintoggle{background:rgba(15,23,42,.45);margin:18px 0 6px}
+.loginnote{color:#bbf7d0;font-size:14px;line-height:1.45;margin:10px 2px 0}
+.loginform{display:grid;gap:13px;margin-top:20px}
+.loginfield{display:flex;align-items:center;gap:10px;border:1.5px solid rgba(191,219,254,.75);
+border-radius:9px;padding:0 14px;background:rgba(30,64,175,.28);transition:border-color .18s,box-shadow .18s}
+.loginfield:focus-within{border-color:#fff;box-shadow:0 0 0 3px rgba(147,197,253,.35)}
+.loginfield input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#fff;
+font:inherit;font-size:16px;padding:14px 0}
+.loginfield input::placeholder{color:rgba(255,255,255,.82)}
+.loginforgotrow{display:flex;justify-content:flex-end;margin-top:-4px}
+.loginforgot{background:none;border:0;color:rgba(255,255,255,.9);font:inherit;font-size:13.5px;
+cursor:pointer;padding:4px 2px}
+.loginforgot:hover{color:#fff;text-decoration:underline}
+.loginbtn{width:100%;padding:14px;font:inherit;font-size:16.5px;font-weight:800;color:#dcfce7;
+background:rgba(22,163,74,.16);border:1.5px solid #22c55e;border-radius:9px;cursor:pointer;
+transition:background .18s,transform .18s,box-shadow .18s}
+.loginbtn:hover{background:linear-gradient(90deg,#16a34a,#22c55e);color:#fff;
+box-shadow:0 12px 28px rgba(22,163,74,.4);transform:translateY(-1px)}
+.loginbtn:active{transform:scale(.98)}
+.loginbtn.kids{border-color:#2dd4bf;color:#ccfbf1;background:rgba(20,184,166,.16)}
+.loginbtn.kids:hover{background:linear-gradient(90deg,#0d9488,#14b8a6)}
+.logingoogle,.logingithub{width:100%;margin-top:13px;padding:14px;font:inherit;font-size:15.5px;
+font-weight:700;border-radius:9px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+gap:10px;transition:transform .18s,box-shadow .18s}
+.logingoogle{background:#050505;color:#fff;border:1.5px solid rgba(255,255,255,.25)}
+.logingithub{background:rgba(15,23,42,.72);color:#fff;border:1.5px solid rgba(191,219,254,.4)}
+.logingoogle:hover,.logingithub:hover{transform:translateY(-1px);box-shadow:0 12px 26px rgba(15,23,42,.45)}
+.loging{font-weight:900;font-size:17px}
+.logingoogle .loging{background:linear-gradient(90deg,#4285f4,#ea4335,#fbbc05,#34a853);
+-webkit-background-clip:text;background-clip:text;color:transparent}
+.loginregister{margin:18px 0 4px;color:rgba(255,255,255,.85);font-size:14.5px}
+.loginregister a{color:#93c5fd;font-weight:800;text-decoration:none}
+.loginregister a:hover{color:#fff;text-decoration:underline}
+.loginstatus{color:rgba(219,234,254,.85);margin:8px 0 0}
+.loginprofile{justify-content:center;text-align:left;margin:18px 0}
+@media(max-width:700px){.loginwrap{border-radius:0;min-height:calc(100dvh - 120px);padding:34px 16px 96px}
+.logincard h1{font-size:34px}}
+@media(prefers-reduced-motion:reduce){.loginbtn,.logingoogle,.logingithub{transition:none}.loginlogo{transform:none}}
+
+/* Animated waves on login + signup backgrounds */
+@keyframes loginWaves{0%{transform:rotate(-4deg) translate3d(-2%,-1%,0) scale(1)}
+50%{transform:rotate(-1deg) translate3d(2%,2%,0) scale(1.08)}
+100%{transform:rotate(-4deg) translate3d(-2%,-1%,0) scale(1)}}
+@keyframes loginGlow{0%,100%{background-position:0% 40%}50%{background-position:100% 60%}}
+.loginwaves{animation:loginWaves 14s ease-in-out infinite}
+.loginwrap{background-size:180% 180%;animation:loginGlow 16s ease-in-out infinite}
+.signupwrap{position:relative;overflow:hidden;border-radius:24px;padding:34px 26px 40px;max-width:640px;
+background:radial-gradient(640px 420px at 88% -10%,rgba(96,165,250,.5),transparent 62%),
+radial-gradient(560px 460px at -12% 92%,rgba(37,99,235,.48),transparent 60%),
+linear-gradient(150deg,#1d4ed8,#2563eb 45%,#1e40af);
+background-size:180% 180%;animation:loginGlow 16s ease-in-out infinite}
+.signupwrap::before{content:"";position:absolute;inset:-22%;pointer-events:none;opacity:.45;
+background:radial-gradient(46% 30% at 18% 22%,rgba(147,197,253,.5),transparent 70%),
+radial-gradient(52% 34% at 84% 30%,rgba(59,130,246,.55),transparent 70%),
+radial-gradient(48% 36% at 70% 88%,rgba(29,78,216,.65),transparent 70%);
+animation:loginWaves 14s ease-in-out infinite}
+.signupwrap>*{position:relative}
+.signupwrap h1,.signupwrap .sub{color:#fff;text-align:center}
+.signupwrap .authcard{background:rgba(15,23,42,.55);border:1px solid rgba(191,219,254,.35);backdrop-filter:blur(6px)}
+@media(max-width:700px){.signupwrap{border-radius:0;padding:28px 16px 96px}}
+@media(prefers-reduced-motion:reduce){.loginwaves,.loginwrap,.signupwrap,.signupwrap::before{animation:none}}

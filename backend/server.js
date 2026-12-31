@@ -176,10 +176,13 @@ async function handle(req, res) {
   }
   if (path === '/api/auth/login' && req.method === 'POST') {
     const b = await readBody(req);
-    const email = String(b.email || '').trim().toLowerCase();
-    const user = store.users.find((u) => u.email === email);
+    const ident = String(b.email || b.identifier || '').trim().toLowerCase();
+    const user = store.users.find((u) => u.email === ident ||
+      String(u.handle || '').toLowerCase() === ident ||
+      String(u.handle || '').toLowerCase() === '@' + ident ||
+      String(u.name || '').toLowerCase() === ident);
     if (!user || !user.passwordHash || !checkPassword(b.password || '', user.passwordHash))
-      return send(res, 401, { error: 'Email or password is wrong.' });
+      return send(res, 401, { error: 'Username/email or password is wrong.' });
     return send(res, 200, { user: publicUser(user), token: createSession(user) });
   }
   if (path === '/api/auth/me' && req.method === 'GET') {
