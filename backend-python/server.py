@@ -331,6 +331,150 @@ def read_exact(sock, n):
     return data
 
 
+# ---------- search engine (same ranking rules as shared/core.js) ----------
+SEARCH_TYPES = ("all", "posts", "videos", "reels", "people", "hashtags")
+
+
+def _tokens(query):
+    return [t.lstrip("@") for t in re.split(r"[^a-z0-9_#@]+", str(query or "").lower()) if t]
+
+
+def _text_score(haystack, tokens, weight):
+    h = " " + str(haystack).lower() + " "
+    score = 0.0
+    for t in tokens:
+        bare = t.lstrip("#")
+        if not bare:
+            continue
+        if f"#{bare} " in h:
+            score += 40 * weight
+        elif f" {bare} " in h:
+            score += 25 * weight
+        elif bare in h:
+            score += 10 * weight
+    return score
+
+
+def _engagement(likes, comments, reposts, created_at):
+    age_hours = max(0, (time.time() * 1000 - (created_at or 0)) / 3600000)
+    return likes * 3 + comments * 2 + reposts * 2 + max(0, 12 - age_hours / 24)
+
+
+def _hashtags(text):
+    seen = []
+    for h in re.findall(r"#[a-zA-Z0-9_]+", str(text or "")):
+        h = h.lower()
+        if h not in seen:
+            seen.append(h)
+    return seen
+
+
+def search_all(mode, query, type_="all", sort="top", limit=50):
+    """Ranked search over posts, videos/reels, people, hashtags.
+    Mode-scoped: Kids Safe only ever sees Kids Safe content."""
+    tokens = _tokens(query)
+    posts = [p for p in store["posts"] if p["mode"] == mode]
+    reels = [r for r in store["reels"] if r.get("mode") == mode]
+
+    def scored(items, text_of, author_of, likes_of, comments_of, reposts_of):
+        out = []
+        for item in items:
+            eng = _engagement(likes_of(item), comments_of(item),
+                              reposts_of(item), item.get("createdAt") or 0)
+            score = (_text_score(text_of(item), tokens, 1)
+                     + _text_score(author_of(item), tokens, 1.5) + eng)
+            if not tokens or score > eng:
+                out.append((score, item))
+        if sort == "recent":
+            out.sort(key=lambda x: -(x[1].get("createdAt") or 0))
+        elif sort == "liked":
+            out.sort(key=lambda x: (-len(x[1].get("likes") or []), -x[0]))
+        else:
+            out.sort(key=lambda x: (-x[0], -(x[1].get("createdAt") or 0)))
+        return [item for _, item in out]
+
+    found_posts = scored(
+        posts, lambda p: p["text"] + " " + " ".join(p.get("tags") or []),
+        lambda p: p["author"], lambda p: len(p.get("likes") or []),
+        lambda p: len(p.get("comments") or []),
+        lambda p: len(p.get("reposts") or []))
+    found_reels = scored(
+        reels, lambda r: r["caption"] + " " + " ".join(_hashtags(r["caption"])),
+        lambda r: r["author"], lambda r: len(r.get("likes") or []),
+        lambda r: len(r.get("comments") or []), lambda r: 0)
+
+    people_map = {}
+
+    def add_person(name, handle="", bio="", sample=False):
+        key = name.lower()
+        if key not in people_map:
+            people_map[key] = {
+                "name": name,
+                "handle": handle or "@" + re.sub(r"[^a-z0-9_]+", "", name.lower()),
+                "bio": bio, "sample": bool(sample), "posts": 0, "reels": 0,
+                "following": False, "score": 0}
+        return people_map[key]
+
+    if mode == "adult":  # registered users: name/handle only, never email
+        for u in store["users"]:
+            add_person(u["name"], u["handle"])
+    for p in posts:
+        add_person(p["author"], sample=p.get("sample", False))["posts"] += 1
+    for r in reels:
+        add_person(r["author"], sample=r.get("sample", False))["reels"] += 1
+    matched_authors = set()
+    if tokens:  # authors of matching content are people results too
+        matched_authors = {x["author"].lower()
+                           for x in found_posts + found_reels}
+    people = []
+    for person in people_map.values():
+        match = _text_score(person["name"] + " " + person["handle"] + " "
+                            + person["bio"], tokens, 1)
+        authored = person["name"].lower() in matched_authors
+        if tokens and not match and not authored:
+            continue
+        person["score"] = (match * 2 + (15 if authored else 0)
+                           + person["posts"] * 2 + person["reels"] * 2)
+        people.append(person)
+    people.sort(key=lambda p: -p["score"])
+
+    tag_map = {}
+    for p in posts:
+        for t in (p.get("tags") or _hashtags(p["text"])):
+            e = tag_map.setdefault(t.lower(), {"tag": t.lower(), "posts": 0,
+                                               "reels": 0, "count": 0, "score": 0})
+            e["posts"] += 1
+            e["count"] += 1
+    for r in reels:
+        for t in _hashtags(r["caption"]):
+            e = tag_map.setdefault(t, {"tag": t, "posts": 0, "reels": 0,
+                                       "count": 0, "score": 0})
+            e["reels"] += 1
+            e["count"] += 1
+    hashtags = []
+    for entry in tag_map.values():
+        match = _text_score(entry["tag"], tokens, 1)
+        if tokens and not match:
+            continue
+        entry["score"] = match * 2 + entry["count"] * 5
+        hashtags.append(entry)
+    hashtags.sort(key=lambda t: -t["score"])
+
+    counts = {"posts": len(found_posts), "videos": len(found_reels),
+              "reels": len(found_reels), "people": len(people),
+              "hashtags": len(hashtags)}
+    counts["all"] = (counts["posts"] + counts["reels"] + counts["people"]
+                     + counts["hashtags"])
+    show_posts = type_ in ("all", "posts")
+    show_reels = type_ in ("all", "videos", "reels")
+    return {"query": str(query or "").strip()[:120], "mode": mode,
+            "type": type_, "sort": sort, "counts": counts,
+            "posts": found_posts[:limit] if show_posts else [],
+            "videos": found_reels[:limit] if show_reels else [],
+            "reels": found_reels[:limit] if show_reels else [],
+            "people": people[:limit] if type_ in ("all", "people") else [],
+            "hashtags": hashtags[:limit] if type_ in ("all", "hashtags") else []}
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):  # quiet
         pass
@@ -367,6 +511,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "backend": "python", "modes": list(MODES),
                                         "posts": len(store["posts"]),
                                         "storage": "memory (dev)",
+                                        "search": {"route": "/api/search", "types": list(SEARCH_TYPES)},
                                         "realtime": {"websocket": "/ws",
                                                      "clients": len(_ws_meta)},
                                         "auth": auth_providers()})
@@ -382,6 +527,21 @@ class Handler(BaseHTTPRequestHandler):
         m = re.match(r"^/api/auth/(google|github)(/callback)?$", url.path)
         if m:
             return self.handle_oauth(m.group(1), bool(m.group(2)), q)
+        if url.path == "/api/search":
+            if mode not in MODES:
+                return self.send_json(400, {"error": "mode must be kids or adult"})
+            type_ = (q.get("type") or ["all"])[0]
+            if type_ not in SEARCH_TYPES:
+                return self.send_json(400, {"error": "type must be all, posts, videos, reels, people or hashtags"})
+            sort = (q.get("sort") or ["top"])[0]
+            if sort not in ("top", "recent", "liked"):
+                return self.send_json(400, {"error": "sort must be top, recent or liked"})
+            try:
+                limit = max(1, min(100, int((q.get("limit") or ["50"])[0])))
+            except ValueError:
+                limit = 50
+            return self.send_json(200, search_all(
+                mode, (q.get("q") or [""])[0], type_, sort, limit))
         if url.path == "/api/feed":
             if mode not in MODES:
                 return self.send_json(400, {"error": "mode must be kids or adult"})

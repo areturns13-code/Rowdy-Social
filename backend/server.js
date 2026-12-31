@@ -141,6 +141,7 @@ async function handle(req, res) {
   if (path === '/health') return send(res, 200, { ok: true, app: 'rowdy-social',
     modes: C.MODES, posts: store.posts.length, storage: 'memory (dev)',
     realtime: { websocket: '/ws', clients: clients.size },
+    search: { route: '/api/search', types: C.SEARCH_TYPES },
     auth: authProviders() });
 
   /* ----- accounts ----- */
@@ -238,6 +239,25 @@ async function handle(req, res) {
     }
   }
 
+  if (path === '/api/search' && req.method === 'GET') {
+    const mode = url.searchParams.get('mode') || 'adult';
+    if (!C.isMode(mode)) return send(res, 400, { error: 'mode must be kids or adult' });
+    const type = url.searchParams.get('type') || 'all';
+    if (!C.SEARCH_TYPES.includes(type))
+      return send(res, 400, { error: 'type must be all, posts, videos, reels, people or hashtags' });
+    const sort = url.searchParams.get('sort') || 'top';
+    if (!['top', 'recent', 'liked'].includes(sort))
+      return send(res, 400, { error: 'sort must be top, recent or liked' });
+    const limit = Math.max(1, Math.min(100, parseInt(url.searchParams.get('limit'), 10) || 50));
+    // People on the backend = registered users (name/handle/bio only,
+    // never email) + post/reel authors. Kids Safe only sees kids content.
+    const people = mode === 'adult'
+      ? store.users.map((u) => ({ name: u.name, handle: u.handle, bio: '', sample: false }))
+      : [];
+    return send(res, 200, C.searchAll(
+      { mode, posts: store.posts, reels: store.reels, people },
+      url.searchParams.get('q') || '', { type, sort, limit }));
+  }
   if (path === '/api/feed' && req.method === 'GET') {
     const mode = url.searchParams.get('mode') || 'adult';
     if (!C.isMode(mode)) return send(res, 400, { error: 'mode must be kids or adult' });
@@ -349,7 +369,8 @@ async function handle(req, res) {
     return send(res, 200, { parental: store.parental });
   }
   return send(res, 404, { error: 'not found', routes: [
-    'GET /health', 'GET /api/feed?mode=kids|adult&q=', 'POST /api/posts',
+    'GET /health', 'GET /api/feed?mode=kids|adult&q=',
+    'GET /api/search?mode=kids|adult&q=&type=all|posts|videos|reels|people|hashtags&sort=top|recent|liked', 'POST /api/posts',
     'POST /api/posts/:id/like', 'POST /api/posts/:id/repost', 'POST /api/posts/:id/comments', 'POST /api/follow',
     'GET|POST /api/stories', 'GET|POST /api/reels', 'POST /api/messages', 'POST /api/parental', 'WS /ws?mode=kids|adult&handle=@you',
     'GET /api/auth/providers', 'POST /api/auth/register', 'POST /api/auth/login',

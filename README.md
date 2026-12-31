@@ -46,9 +46,17 @@ Not affiliated with Instagram, Meta, or X. No copied branding or assets.
   moderation.
   Do not launch Kids mode publicly without those. See `docs/SAFETY.md`.
 
+- **Search engine** (website Search page + app Search tab): ranked
+  search over posts, videos, reels, people and hashtags, with
+  All/Posts/Videos/Reels/People/Hashtags filters and Top/Recent/
+  Most-liked sort. Empty search shows trending hashtags. Backend:
+  `GET /api/search?mode=kids|adult&q=&type=&sort=` on both the Node
+  and Python backends; website/app merge backend results when
+  connected. Kids Safe search only sees Kids Safe content.
+
 ## Run it
 
-Website (11 pages: Home, Explore, Reels, Create, Messages, Profile,
+Website (12 pages: Home, Explore, Search, Reels, Create, Messages, Profile,
 Login, Kids + Parents, About, Contact, Languages) — written in **TypeScript**
 (`website/ts/`), compiled to `website/js/`:
 
@@ -81,10 +89,10 @@ npm test               # core + backend HTTP + real-time WebSocket (Node + Pytho
 
 ```text
 index.html           Root redirect into website/ (GitHub Pages opens the app, not this README)
-App.js               Expo app (feed, stories, reels, create, messages, profile)
+App.js               Expo app (feed, search, stories, reels, create, messages, profile)
 app.json, eas.json   Expo / EAS config
 website/ts/          Website TypeScript source (core.ts rules + app.ts UI)
-website/             Multi-page website (11 HTML pages, css/, js/ compiled)
+website/             Multi-page website (12 HTML pages, css/, js/ compiled)
 shared/core.js       Compiled core rules, used by app + Node backend + tests
 backend/server.js    Node API, Kids Safe rules enforced server-side
 backend-python/      Python API, same routes + rules (connect on Languages page)

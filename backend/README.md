@@ -3,6 +3,7 @@
 Zero-dependency Node. Run: `node backend/server.js` (PORT, default 8796).
 
 Routes: `GET /health`, `GET /api/feed?mode=kids|adult&q=`,
+`GET /api/search?mode=kids|adult&q=&type=all|posts|videos|reels|people|hashtags&sort=top|recent|liked`,
 `POST /api/posts`, `POST /api/posts/:id/like`, `POST /api/posts/:id/repost`,
 `POST /api/posts/:id/comments`, `POST /api/follow`, `GET|POST /api/stories`,
 `GET|POST /api/reels`, `POST /api/messages`, `POST /api/parental`,

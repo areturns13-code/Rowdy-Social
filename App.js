@@ -65,6 +65,10 @@ export default function App() {
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchType, setSearchType] = useState('all');
+  const [searchSort, setSearchSort] = useState('top');
+  const [searchRemote, setSearchRemote] = useState(null);
 
   useEffect(() => {
     AsyncStorage.getItem(KEY).then((raw) => { if (raw) setDb(JSON.parse(raw)); }).catch(() => {});
@@ -174,6 +178,24 @@ export default function App() {
     }).catch(() => Alert.alert('Backend', 'Could not reach ' + url + ' — is it running?'));
   }
 
+
+  /* ---------- search engine ----------
+     Ranked search over posts, videos/reels, people, hashtags via the
+     shared core (C.searchAll). Kids Safe only searches Kids Safe.
+     Backend connected -> /api/search results merge in. */
+  useEffect(() => {
+    if (!apiUrl || tab !== 'search') { setSearchRemote(null); return undefined; }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      fetch(apiUrl.replace(/\/$/, '') + '/api/search?mode=' + db.mode +
+        '&q=' + encodeURIComponent(searchQuery) + '&type=' + searchType +
+        '&sort=' + searchSort)
+        .then((r) => r.json())
+        .then((j) => { if (!cancelled) setSearchRemote(j); })
+        .catch(() => { if (!cancelled) setSearchRemote(null); });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [apiUrl, tab, db.mode, searchQuery, searchType, searchSort]);
 
   /* ---------- accounts: email + Google + GitHub ----------
      Backend connected -> account on the Node/Python backend (hashed
@@ -422,6 +444,138 @@ export default function App() {
         </ScrollView>
       )}
 
+      {tab === 'search' && (() => {
+        const local = C.searchAll({ mode: db.mode, posts: me.posts,
+          reels: me.reels.map((r) => ({ ...r, mode: db.mode, caption: r.caption })),
+          profile: me.profile, following: me.following },
+          searchQuery, { type: searchType, sort: searchSort, limit: 50 });
+        const remote = searchRemote && searchRemote.query === searchQuery.trim()
+          ? searchRemote : null;
+        const mergeById = (a, b) => {
+          const seen = {};
+          return a.concat(b || []).filter((x) => x && !seen[x.id] && (seen[x.id] = true));
+        };
+        const foundPosts = mergeById(local.posts, remote && remote.posts);
+        const foundReels = mergeById(local.reels, remote && remote.reels);
+        const foundPeople = local.people.concat(((remote && remote.people) || [])
+          .filter((rp) => !local.people.some((x) => x.name.toLowerCase() === String(rp.name).toLowerCase())));
+        const foundTags = local.hashtags.concat(((remote && remote.hashtags) || [])
+          .filter((rt) => !local.hashtags.some((x) => x.tag === rt.tag)));
+        const counts = { all: foundPosts.length + foundReels.length + foundPeople.length + foundTags.length,
+          posts: foundPosts.length, videos: foundReels.length, reels: foundReels.length,
+          people: foundPeople.length, hashtags: foundTags.length };
+        const showPosts = searchType === 'all' || searchType === 'posts';
+        const showReels = searchType === 'all' || searchType === 'videos' || searchType === 'reels';
+        const showPeople = searchType === 'all' || searchType === 'people';
+        const showTags = searchType === 'all' || searchType === 'hashtags';
+        return (
+          <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+            <Text style={s.h1}>Search</Text>
+            <TextInput style={[s.input, s.searchInput]} placeholder="Search posts, videos, people, #hashtags…"
+              value={searchQuery} onChangeText={setSearchQuery} autoCapitalize="none"
+              returnKeyType="search" accessibilityLabel="Search Rowdy Social" />
+            <Text style={s.muted}>{db.mode === 'kids'
+              ? 'Kids Safe search: only Kids Safe posts, videos and people.'
+              : apiUrl ? 'Searching this device + your connected backend.'
+              : 'Searching this device. Connect a backend in Profile to search it too.'}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 10 }}>
+              {[['all', 'All'], ['posts', 'Posts'], ['videos', 'Videos'], ['reels', 'Reels'],
+                ['people', 'People'], ['hashtags', 'Hashtags']].map(([key, label]) => (
+                <TouchableOpacity key={key} onPress={() => setSearchType(key)}
+                  style={[s.chip, searchType === key && s.chipOn]}>
+                  <Text style={[s.chipText, searchType === key && s.chipTextOn]}>{label} · {counts[key]}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <View style={s.row}>
+              <Text style={s.muted}>Sort:</Text>
+              {[['top', 'Top'], ['recent', 'Recent'], ['liked', 'Most liked']].map(([key, label]) => (
+                <TouchableOpacity key={key} onPress={() => setSearchSort(key)}
+                  style={[s.chip, searchSort === key && s.chipOn]}>
+                  <Text style={[s.chipText, searchSort === key && s.chipTextOn]}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {!!searchQuery.trim() && counts.all === 0 && (
+              <View style={s.card}><Text style={s.bold}>No results for “{searchQuery.trim()}”</Text>
+                <Text style={s.muted}>Try a hashtag like #rowdy, a name, or one word.</Text></View>
+            )}
+            {showTags && foundTags.length > 0 && (
+              <View>
+                <Text style={s.searchHead}>{searchQuery.trim() ? 'Hashtags' : 'Trending hashtags'}</Text>
+                <View style={s.chipWrap}>
+                  {foundTags.map((t) => (
+                    <TouchableOpacity key={t.tag} style={s.chip} onPress={() => setSearchQuery(t.tag)}>
+                      <Text style={s.chipText}>{t.tag} · {t.count}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
+            {showPeople && foundPeople.length > 0 && (
+              <View>
+                <Text style={s.searchHead}>People</Text>
+                {foundPeople.map((person) => (
+                  <View key={person.name} style={[s.card, s.row]}>
+                    <View style={[s.avatar, { backgroundColor: person.sample ? '#64748b' : me.profile.color }]}>
+                      <Text style={s.avatarText}>{person.name.charAt(0)}</Text></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.bold}>{person.name}{person.sample ? '  · SAMPLE' : ''}</Text>
+                      <Text style={s.muted}>{person.handle} · {person.posts} posts · {person.reels} reels</Text>
+                    </View>
+                    {person.name !== me.profile.name && (
+                      <TouchableOpacity style={s.smallBtn} onPress={() => {
+                        if (me.following.includes(person.name))
+                          mutate((d, m) => { m.following = m.following.filter((a) => a !== person.name); });
+                        else {
+                          const gate = C.canFollow(ctx, person.name);
+                          if (!gate.ok) Alert.alert('Follow', gate.reason);
+                          else mutate((d, m) => m.following.push(person.name));
+                        }
+                      }}><Text style={s.smallBtnText}>{me.following.includes(person.name) ? 'Following' : 'Follow'}</Text></TouchableOpacity>
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
+            {showReels && foundReels.length > 0 && (
+              <View>
+                <Text style={s.searchHead}>Videos &amp; Reels</Text>
+                <View style={s.grid}>
+                  {foundReels.map((r) => {
+                    const localReel = me.reels.find((x) => x.id === r.id);
+                    return (
+                      <TouchableOpacity key={r.id} onPress={() => setTab('reels')}
+                        style={[s.gridTile, { backgroundColor: localReel ? localReel.color : '#7c3aed' }]}>
+                        <Text style={s.gridPlay}>▶</Text>
+                        <Text style={s.gridCaption}>{r.author}{r.sample ? ' · SAMPLE' : ''}</Text>
+                        <Text style={s.gridCaption}>{r.caption}</Text>
+                        <Text style={s.gridCaption}>♥ {(r.likes || []).length} · 💬 {(r.comments || []).length}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+            {showPosts && foundPosts.length > 0 && (
+              <View>
+                <Text style={s.searchHead}>Posts</Text>
+                {foundPosts.map((p) => me.posts.some((x) => x.id === p.id)
+                  ? <PostCard key={p.id} p={p} />
+                  : (
+                    <View key={p.id} style={s.card}>
+                      <Text style={s.bold}>{p.author}</Text>
+                      <Text style={s.muted}>from your backend</Text>
+                      <Text style={s.postText}>{p.text}</Text>
+                      <Text style={s.muted}>♥ {(p.likes || []).length} · 💬 {(p.comments || []).length}</Text>
+                    </View>
+                  ))}
+              </View>
+            )}
+          </ScrollView>
+        );
+      })()}
+
       {tab === 'reels' && (
         <FlatList data={me.reels} keyExtractor={(r) => r.id} pagingEnabled
           showsVerticalScrollIndicator={false}
@@ -612,7 +766,7 @@ export default function App() {
 
       <View style={s.bottomNav}>
         {/* Home is the Rowdy Social logo above; bottom bar keeps only the ⌂ icon, no "Home" word. */}
-        {[['home', '⌂', ''], ['reels', '▶', 'Reels'], ['create', '＋', 'Create'],
+        {[['home', '⌂', ''], ['search', '⌕', 'Search'], ['reels', '▶', 'Reels'], ['create', '＋', 'Create'],
           ['messages', '✉', 'Messages'], ['profile', '◉', 'Profile']].map(([key, icon, label]) => (
           <TouchableOpacity key={key} style={s.navItem} onPress={() => setTab(key)}
             accessibilityRole="button" accessibilityLabel={label || 'Home'}>
@@ -691,4 +845,12 @@ const s = StyleSheet.create({
   gridTile: { width: '32.5%', aspectRatio: 1, borderRadius: 4, padding: 10, justifyContent: 'flex-end' },
   gridPlay: { color: '#fff', fontSize: 36, textAlign: 'center' },
   gridCaption: { color: '#fff', fontSize: 11, fontWeight: '700', lineHeight: 15 },
+  searchInput: { fontSize: 16, borderRadius: 14 },
+  chip: { backgroundColor: '#1f1f2a', borderWidth: 1, borderColor: '#2b2b38', borderRadius: 999,
+    paddingHorizontal: 14, paddingVertical: 9, marginRight: 8, marginBottom: 8 },
+  chipOn: { backgroundColor: '#db2777', borderColor: '#db2777' },
+  chipText: { color: '#fff7ed', fontWeight: '800', fontSize: 13 },
+  chipTextOn: { color: '#fff' },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap' },
+  searchHead: { color: '#fff7ed', fontSize: 20, fontWeight: '900', marginTop: 18, marginBottom: 4 },
 });

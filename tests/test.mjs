@@ -88,7 +88,7 @@ test('screen time limit', () => {
 
 // --- files: website multi-page, app, no fake-user claims ---
 test('website has 10 pages, instagram layout + stories + x posts in code', () => {
-  const pages = ['index', 'explore', 'reels', 'create', 'profile', 'login', 'messages', 'safety', 'about', 'contact', 'languages'];
+  const pages = ['index', 'explore', 'search', 'reels', 'create', 'profile', 'login', 'messages', 'safety', 'about', 'contact', 'languages'];
   for (const p of pages) assert.ok(fs.existsSync(path.join(root, 'website', p + '.html')), p);
   const app = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
   for (const needle of ['storiesRow', 'openStory', 'storysegments', 'repostbtn',
@@ -115,7 +115,7 @@ test('Rowdy Social logo is home, no duplicate Home nav word', () => {
   // mobile bottom bar keeps only the ⌂ icon via PAGES[0]
   assert.ok(web.includes('<a class="logo" href="index.html" aria-label="Rowdy Social — home"'));
   assert.ok(web.includes('PAGES.slice(1).map'));
-  assert.ok(web.includes('[PAGES[0], PAGES[1], PAGES[3], PAGES[2], PAGES[5]]'));
+  assert.ok(web.includes('[PAGES[0], PAGES[2], PAGES[4], PAGES[3], PAGES[6]]'));
   assert.ok(!web.includes('Home feed'));
   const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
   assert.ok(app.includes("accessibilityLabel=\"Rowdy Social — home\" onPress={() => setTab('home')}"));
@@ -564,6 +564,129 @@ test('explore tiles clickable open post, mobile grid no overflow', () => {
   const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
   for (const n of ['repeat(3,minmax(0,1fr))', 'overflow-x:hidden', '.postmodal{', 'min-width:0'])
     assert.ok(css.includes(n), n);
+  assert.ok(!web.includes('Trending hashtags and photo posts from this device'));
 });
+
+// --- search engine: posts, videos, reels, people, hashtags ---
+test('search core: ranked across posts/videos/people/hashtags + filters', () => {
+  const now = Date.now();
+  const posts = [
+    C.newPost('adult', 'Ji', 'Truck day with friends #trucks', null, now).post,
+    C.newPost('adult', 'Sam', 'Cooking dinner tonight #food', null, now - 1000).post,
+    C.newPost('kids', 'Kid', 'Truck drawing #trucks', null, now).post,
+  ];
+  posts[0].likes = ['@a', '@b'];
+  const reels = [{ id: 'r1', mode: 'adult', author: 'Ji', caption: 'Truck video #trucks',
+    likes: ['@a'], comments: [], createdAt: now, sample: false },
+    { id: 'r2', mode: 'kids', author: 'Kid', caption: 'Truck song', likes: [],
+      comments: [], createdAt: now, sample: false }];
+  const data = { mode: 'adult', posts, reels,
+    profile: { name: 'Ji', handle: '@ji', bio: 'trucks and code' }, following: [] };
+  const all = C.searchAll(data, 'trucks');
+  assert.equal(all.counts.posts, 1);
+  assert.equal(all.counts.videos, 1);
+  assert.equal(all.counts.reels, 1);
+  assert.equal(all.hashtags[0].tag, '#trucks');
+  assert.equal(all.hashtags[0].count, 2); // 1 post + 1 reel, kids excluded
+  assert.ok(all.people.some((p) => p.name === 'Ji'));
+  assert.equal(C.searchAll(data, 'trucks', { type: 'videos' }).posts.length, 0);
+  assert.equal(C.searchAll(data, 'trucks', { type: 'videos' }).videos.length, 1);
+  assert.equal(C.searchAll(data, 'sam', { type: 'people' }).people[0].name, 'Sam');
+  assert.equal(C.searchAll(data, '#food', { type: 'hashtags' }).hashtags[0].tag, '#food');
+  assert.equal(C.searchAll(data, 'zzzz').counts.all, 0);
+  const trending = C.searchAll(data, '');
+  assert.ok(trending.hashtags.length >= 2 && trending.posts.length === 2);
+  const recent = C.searchAll(data, '', { sort: 'recent' });
+  assert.equal(recent.posts[0].author, 'Ji');
+  // Kids Safe search never sees Adult content or people.
+  const kids = C.searchAll({ ...data, mode: 'kids' }, 'truck');
+  assert.equal(kids.counts.posts, 1);
+  assert.equal(kids.posts[0].author, 'Kid');
+  assert.ok(!kids.people.some((p) => p.name === 'Sam'));
+});
+{
+  const srv = http.createServer((req, res) => handle(req, res));
+  await new Promise((r) => srv.listen(0, r));
+  const sbase = 'http://127.0.0.1:' + srv.address().port;
+  async function scall(method, pth, body) {
+    const res = await fetch(sbase + pth, { method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, json: await res.json().catch(() => ({})) };
+  }
+  try {
+    await atest('search node API: posts/videos/people/hashtags, kids isolated', async () => {
+      await scall('POST', '/api/posts', { mode: 'adult', author: 'Ji Search',
+        text: 'Searchable truck post #searchtest' });
+      await scall('POST', '/api/reels', { mode: 'adult', author: 'Ji Search',
+        caption: 'Searchable truck video #searchtest' });
+      await scall('POST', '/api/posts', { mode: 'kids', author: 'Kid Search',
+        text: 'Searchable truck drawing #searchtest' });
+      const r = await scall('GET', '/api/search?mode=adult&q=searchtest');
+      assert.equal(r.status, 200);
+      assert.ok(r.json.counts.posts >= 1 && r.json.counts.videos >= 1);
+      assert.ok(r.json.hashtags.some((t) => t.tag === '#searchtest'));
+      assert.ok(r.json.people.some((p) => p.name === 'Ji Search'));
+      assert.ok(!r.json.posts.some((p) => p.mode === 'kids'));
+      const vids = await scall('GET', '/api/search?mode=adult&q=searchtest&type=videos');
+      assert.equal(vids.json.posts.length, 0);
+      assert.ok(vids.json.videos.length >= 1);
+      const kids = await scall('GET', '/api/search?mode=kids&q=searchtest');
+      assert.ok(kids.json.posts.every((p) => p.mode === 'kids'));
+      assert.equal((await scall('GET', '/api/search?mode=adult&type=bogus')).status, 400);
+      assert.equal((await scall('GET', '/api/search?mode=bogus')).status, 400);
+    });
+  } finally { srv.close(); }
+}
+{
+  const py = spawn('python3', [path.join(root, 'backend-python/server.py')],
+    { env: { ...process.env, PORT: '18801' }, stdio: 'ignore' });
+  const pbase = 'http://127.0.0.1:18801';
+  async function pcall(method, pth, body) {
+    const res = await fetch(pbase + pth, { method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, json: await res.json().catch(() => ({})) };
+  }
+  try {
+    for (let i = 0; i < 50; i++) {
+      try { if ((await fetch(pbase + '/health')).ok) break; } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await atest('search python API: same routes + kids isolated', async () => {
+      await pcall('POST', '/api/posts', { mode: 'adult', author: 'Ji Search',
+        text: 'Python searchable post #pysearch' });
+      await pcall('POST', '/api/reels', { mode: 'adult', author: 'Ji Search',
+        caption: 'Python searchable video #pysearch' });
+      await pcall('POST', '/api/posts', { mode: 'kids', author: 'Kid Search',
+        text: 'Python searchable drawing #pysearch' });
+      const r = await pcall('GET', '/api/search?mode=adult&q=pysearch');
+      assert.equal(r.status, 200);
+      assert.ok(r.json.counts.posts >= 1 && r.json.counts.videos >= 1);
+      assert.ok(r.json.hashtags.some((t) => t.tag === '#pysearch'));
+      assert.ok(r.json.people.some((p) => p.name === 'Ji Search'));
+      assert.ok(!r.json.posts.some((p) => p.mode === 'kids'));
+      const people = await pcall('GET', '/api/search?mode=adult&q=ji&type=people');
+      assert.ok(people.json.people.length >= 1 && people.json.posts.length === 0);
+      assert.equal((await pcall('GET', '/api/search?mode=adult&sort=bogus')).status, 400);
+    });
+  } finally { py.kill(); }
+}
+test('search UI website + app: page, filters, sort, backend merge', () => {
+  assert.ok(fs.existsSync(path.join(root, 'website/search.html')));
+  const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  for (const n of ['renderSearch', 'searchAll', 'data-searchtype', 'searchSort',
+                   'rowdyRecentSearches', '/api/search', 'Trending hashtags',
+                   'Videos &amp; Reels', 'search.html?q='])
+    assert.ok(web.includes(n), n);
+  const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
+  for (const n of ['.searchbar{', '.searchreels{', '.personrow{', '.tag.on{'])
+    assert.ok(css.includes(n), n);
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  for (const n of ["tab === 'search'", 'C.searchAll', 'searchType', 'searchSort',
+                   '/api/search', "['search', '⌕', 'Search']", 'Trending hashtags'])
+    assert.ok(app.includes(n), n);
+});
+
 
 console.log(`\n${passed} tests passed`);

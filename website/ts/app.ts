@@ -33,6 +33,7 @@ interface RowdyCoreApi {
   addComment(post: AppPost | AppReel, mode: AppMode, author: string, text: unknown):
     { ok: boolean; reason?: string; comment?: AppComment };
   feedForMode(posts: AppPost[], mode: AppMode, query?: string): AppPost[];
+  searchAll(data: object, query: string, options?: object): any;
   hashPin(pin: unknown): string;
   checkPin(pin: unknown, stored: string | null): boolean;
   screenTimeLeft(startedAt: number, limit: number): { limited: boolean; leftMinutes: number | null; over: boolean };
@@ -151,6 +152,7 @@ interface Element {
   /* ---------- chrome: sidebar / topbar / bottom nav / mode switch ---------- */
   var PAGES: [string, string, string][] = [
     ['index.html', 'Home', '⌂'], ['explore.html', 'Explore', '◎'],
+    ['search.html', 'Search', '⌕'],
     ['reels.html', 'Reels', '▶'], ['create.html', 'Create', '＋'],
     ['messages.html', 'Messages', '✉'], ['profile.html', 'Profile', '◉'],
     ['login.html', 'Login', '🔐'],
@@ -180,7 +182,7 @@ interface Element {
       '<button id="modeAdult" class="modebtn' + (db.mode === 'adult' ? ' on' : '') + '">Adult</button>' +
       '<button id="modeKids" class="modebtn kids' + (db.mode === 'kids' ? ' on' : '') + '">Kids Safe</button></div>' +
       '<div id="liveStatus" class="livebox' + (liveIsOn ? ' on' : '') + '">' + esc(liveStatusText) + '</div>' +
-      '<div class="sideactions"><a class="sideicon" href="explore.html" aria-label="Search">⌕<span>Search</span></a>' +
+      '<div class="sideactions"><a class="sideicon" href="search.html" aria-label="Search">⌕<span>Search</span></a>' +
       '<button class="sideicon" id="notifBtn" aria-label="Notifications">♡<span>Activity</span>' +
       (notifCount ? '<b class="navbadge">' + notifCount + '</b>' : '') + '</button>' +
       '<a class="sideicon" href="messages.html" aria-label="Messages">✉<span>Messages</span></a></div>' +
@@ -216,7 +218,7 @@ interface Element {
         '<div class="railrow">' + avatar('Kids Safe', '#16a34a', 44) +
         '<div><strong>kidssafe</strong><br><small>Parent controls + safety</small></div><a href="safety.html">Open</a></div>' +
         '<div class="railhead"><span>Trending</span><a href="explore.html">Explore</a></div>' +
-        (trending.length?trending.map(function(t,i){return '<a class="trendrow" href="explore.html"><span>'+(i+1)+'</span><div><strong>'+esc(t)+'</strong><small>'+tagCounts[t]+' post'+(tagCounts[t]>1?'s':'')+' on this device</small></div></a>';}).join(''):'<p class="hint">Add #hashtags to trend here.</p>') +
+        (trending.length?trending.map(function(t,i){return '<a class="trendrow" href="search.html?q=' + encodeURIComponent(t) + '"><span>'+(i+1)+'</span><div><strong>'+esc(t)+'</strong><small>'+tagCounts[t]+' post'+(tagCounts[t]>1?'s':'')+' on this device</small></div></a>';}).join(''):'<p class="hint">Add #hashtags to trend here.</p>') +
         '<p class="railnote">' + (db.mode === 'kids'
           ? 'Kids Safe: private, parent-approved contacts only, no stranger messages.'
           : 'Share photos, stories and short posts.') +
@@ -224,7 +226,7 @@ interface Element {
       layout.appendChild(rail);
     }
     var bottom = document.getElementById('bottomnav');
-    if (bottom) bottom.innerHTML = [PAGES[0], PAGES[1], PAGES[3], PAGES[2], PAGES[5]].map(function (p) {
+    if (bottom) bottom.innerHTML = [PAGES[0], PAGES[2], PAGES[4], PAGES[3], PAGES[6]].map(function (p) {
       return '<a class="' + (p[0] === here ? 'active' : '') + '" href="' + p[0] +
         '" aria-label="' + p[1] + '"><span>' + p[2] + '</span></a>';
     }).join('');
@@ -270,7 +272,7 @@ interface Element {
           (following ? 'Following' : 'Follow') + '</button>' : '') +
       '</header>' +
       (p.photo ? '<div class="photowrap" title="Double-tap to like"><img class="postphoto" alt="Post photo" src="' + p.photo + '"><span class="heartburst">♥</span><span class="photodots"><i class="on"></i><i></i><i></i></span></div>' : '') +
-      '<div class="postbody"><p class="likeline">' + (p.likes.length ? p.likes.length + ' like' + (p.likes.length>1?'s':'') : 'Be the first to like') + '</p><p class="posttext"><strong>' + esc(p.author.replace(' (sample)','')) + '</strong> ' + esc(p.text).replace(/(#[\w]+)/g,'<a class="hashtag" href="explore.html">$1</a>') + '</p>' +
+      '<div class="postbody"><p class="likeline">' + (p.likes.length ? p.likes.length + ' like' + (p.likes.length>1?'s':'') : 'Be the first to like') + '</p><p class="posttext"><strong>' + esc(p.author.replace(' (sample)','')) + '</strong> ' + esc(p.text).replace(/(#[\w]+)/g, function (tag: string) { return '<a class="hashtag" href="search.html?q=' + encodeURIComponent(tag) + '">' + tag + '</a>'; }) + '</p>' +
       '<div class="actions">' +
       '<button class="act likebtn' + (liked ? ' liked' : '') + '">♥ <span>' + p.likes.length + '</span></button>' +
       '<button class="act commentfocus">💬 <span>' + p.comments.length + '</span></button>' +
@@ -467,9 +469,8 @@ interface Element {
     var tags = {};
     me().posts.forEach(function (p) { (p.tags || []).forEach(function (t) { tags[t] = (tags[t] || 0) + 1; }); });
     var grid = me().posts.filter(function (p) { return p.photo; });
-    main.innerHTML = '<h1>Explore</h1><p class="sub">' +
-      (db.mode === 'kids' ? 'Kids Safe explore: only kid-safe sample + your posts. No outside links.'
-        : 'Trending hashtags and photo posts from this device.') + '</p>' +
+    main.innerHTML = '<h1>Explore</h1>' +
+      (db.mode === 'kids' ? '<p class="sub">Kids Safe explore: only kid-safe sample + your posts. No outside links.</p>' : '') +
       '<div class="tagrow">' + (Object.keys(tags).length
         ? Object.keys(tags).sort().map(function (t) {
             return '<button class="tag" data-tag="' + esc(t) + '">' + esc(t) + ' · ' + tags[t] + '</button>';
@@ -502,6 +503,184 @@ interface Element {
         var box = document.getElementById('exploreFeed');
         box.innerHTML = '<h2>' + esc(b.getAttribute('data-tag')) + '</h2>' + posts.map(postCard).join('');
         wirePosts(box); box.scrollIntoView({ behavior: 'smooth' });
+      };
+    });
+  }
+
+  /* ---------- search engine page ----------
+     Search posts, videos, reels, people and hashtags (shared core
+     searchAll, ranked). Filters + sort. When a backend is connected,
+     /api/search results merge in too. Kids Safe searches Kids Safe only. */
+  var searchType: string = 'all';
+  var searchSort: string = 'top';
+  var searchBackend: any = null;
+  var searchBackendKey: string = '';
+  function recentSearches(): string[] {
+    try { return JSON.parse(localStorage.getItem('rowdyRecentSearches') || '[]'); }
+    catch (e) { return []; }
+  }
+  function rememberSearch(q: string): void {
+    if (!q.trim()) return;
+    var list = [q.trim()].concat(recentSearches().filter(function (x) {
+      return x.toLowerCase() !== q.trim().toLowerCase(); })).slice(0, 8);
+    try { localStorage.setItem('rowdyRecentSearches', JSON.stringify(list)); } catch (e) { /* ignore */ }
+  }
+  function renderSearch(): void {
+    var params = new URLSearchParams(location.search);
+    var q = params.get('q') || '';
+    var input = document.getElementById('searchInput');
+    if (input && document.activeElement === input) q = input.value;
+    var local = C.searchAll({ mode: db.mode, posts: me().posts,
+      reels: me().reels.map(function (r) { return { id: r.id, mode: db.mode, author: r.author,
+        caption: r.caption, likes: r.likes, comments: r.comments, createdAt: r.createdAt,
+        sample: r.sample, videoUrl: r.videoUrl || null }; }),
+      profile: me().profile, following: me().following },
+      q, { type: searchType, sort: searchSort, limit: 50 });
+    // Merge backend results (same query/type/sort) when connected.
+    var key = q + '|' + searchType + '|' + searchSort + '|' + db.mode;
+    var base = apiUrl();
+    if (base && searchBackendKey !== key) {
+      searchBackendKey = key;
+      fetch(base.replace(/\/$/, '') + '/api/search?mode=' + db.mode +
+        '&q=' + encodeURIComponent(q) + '&type=' + searchType + '&sort=' + searchSort)
+        .then(function (r) { return r.json(); })
+        .then(function (j: any) { searchBackend = j; if (page === 'search') renderSearch(); })
+        .catch(function () { searchBackend = null; });
+    }
+    var remote = (base && searchBackend && searchBackend.query === q) ? searchBackend : null;
+    function mergeById(localList: any[], remoteList: any[]): any[] {
+      var seen: { [k: string]: boolean } = {};
+      return localList.concat(remoteList || []).filter(function (x) {
+        if (!x || seen[x.id]) return false; seen[x.id] = true; return true; });
+    }
+    var posts = mergeById(local.posts, remote && remote.posts);
+    var reels = mergeById(local.reels, remote && remote.reels);
+    var people = local.people.slice();
+    ((remote && remote.people) || []).forEach(function (rp: any) {
+      if (!people.some(function (p: any) { return p.name.toLowerCase() === String(rp.name).toLowerCase(); }))
+        people.push(rp);
+    });
+    var hashtags = local.hashtags.slice();
+    ((remote && remote.hashtags) || []).forEach(function (rt: any) {
+      if (!hashtags.some(function (t: any) { return t.tag === rt.tag; })) hashtags.push(rt);
+    });
+    var counts = { all: posts.length + reels.length + people.length + hashtags.length,
+      posts: posts.length, videos: reels.length, reels: reels.length,
+      people: people.length, hashtags: hashtags.length };
+    var types: [string, string][] = [['all', 'All'], ['posts', 'Posts'], ['videos', 'Videos'],
+      ['reels', 'Reels'], ['people', 'People'], ['hashtags', 'Hashtags']];
+    var recent = recentSearches();
+    var showPosts = searchType === 'all' || searchType === 'posts';
+    var showReels = searchType === 'all' || searchType === 'videos' || searchType === 'reels';
+    var showPeople = searchType === 'all' || searchType === 'people';
+    var showTags = searchType === 'all' || searchType === 'hashtags';
+    main.innerHTML = '<h1>Search</h1>' +
+      '<form id="searchForm" class="searchbar"><span aria-hidden="true">⌕</span>' +
+      '<input id="searchInput" type="search" autocomplete="off" ' +
+      'placeholder="Search posts, videos, people, #hashtags…" value="' + esc(q) + '" aria-label="Search Rowdy Social">' +
+      (q ? '<button type="button" class="searchclear" id="searchClear" aria-label="Clear search">✕</button>' : '') +
+      '<button class="btn small">Search</button></form>' +
+      '<p class="hint">' + (db.mode === 'kids'
+        ? 'Kids Safe search: only Kids Safe posts, videos and people. No outside results.'
+        : (base ? 'Searching this device + your connected backend.' : 'Searching this device. Connect a backend on Languages to search it too.')) + '</p>' +
+      (!q && recent.length ? '<div class="tagrow"><span class="hint">Recent:</span>' +
+        recent.map(function (r) { return '<button class="tag" data-recent="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') +
+        '<button class="tag" id="clearRecent">Clear</button></div>' : '') +
+      '<div class="searchfilters"><div class="tagrow" role="tablist" aria-label="Search filters">' +
+      types.map(function (t) {
+        return '<button role="tab" class="tag' + (searchType === t[0] ? ' on' : '') +
+          '" data-searchtype="' + t[0] + '">' + t[1] + ' · ' + counts[t[0]] + '</button>';
+      }).join('') + '</div>' +
+      '<label class="hint">Sort <select id="searchSort" class="searchsort">' +
+      [['top', 'Top'], ['recent', 'Recent'], ['liked', 'Most liked']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (searchSort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></label></div>' +
+      (q && !counts.all ? '<section class="card empty">No results for “' + esc(q) +
+        '”. Try a hashtag like #rowdy, a name, or one word.</section>' : '') +
+      (showTags && hashtags.length ? '<h2>' + (q ? 'Hashtags' : 'Trending hashtags') + '</h2><div class="tagrow">' +
+        hashtags.map(function (t: any) {
+          return '<a class="tag" href="search.html?q=' + encodeURIComponent(t.tag) + '">' +
+            esc(t.tag) + ' · ' + t.count + '</a>'; }).join('') + '</div>' : '') +
+      (showPeople && people.length ? '<h2>People</h2>' + people.map(function (person: any) {
+          var following = me().following.indexOf(person.name) !== -1;
+          return '<section class="card personrow">' + avatar(person.name, person.sample ? '#64748b' : me().profile.color, 48) +
+            '<div class="who"><strong>' + esc(person.name) + '</strong>' +
+            (person.sample ? ' <span class="samplebadge">SAMPLE</span>' : '') +
+            '<br><small>' + esc(person.handle) + ' · ' + person.posts + ' posts · ' + person.reels + ' reels</small>' +
+            (person.bio ? '<br><small>' + esc(person.bio) + '</small>' : '') + '</div>' +
+            (person.name !== me().profile.name
+              ? '<button class="btn small ghost searchfollow" data-author="' + esc(person.name) + '">' +
+                (following ? 'Following' : 'Follow') + '</button>' : '') + '</section>';
+        }).join('') : '') +
+      (showReels && reels.length ? '<h2>Videos &amp; Reels</h2><div class="searchreels">' +
+        reels.map(function (r: any) {
+          var localReel = me().reels.filter(function (x) { return x.id === r.id; })[0];
+          var c1 = localReel ? localReel.color1 : '#7c3aed', c2 = localReel ? localReel.color2 : '#111827';
+          return '<a class="searchreel" href="reels.html" style="background:linear-gradient(160deg,' +
+            esc(c1) + ',' + esc(c2) + ')"><span class="reelplay">▶</span>' +
+            '<strong>' + esc(r.author) + '</strong>' + (r.sample ? ' <span class="samplebadge">SAMPLE</span>' : '') +
+            '<small>' + esc(r.caption) + '</small><small>♥ ' + (r.likes || []).length +
+            ' · 💬 ' + (r.comments || []).length + '</small></a>';
+        }).join('') + '</div>' : '') +
+      (showPosts && posts.length ? '<h2>Posts</h2>' + posts.map(function (p: any) {
+          return me().posts.some(function (x) { return x.id === p.id; })
+            ? postCard(p)
+            : '<article class="post"><header>' + avatar(p.author, '#64748b') +
+              '<div class="who"><strong>' + esc(p.author) + '</strong><br><small>from your backend</small></div></header>' +
+              '<div class="postbody"><p class="posttext">' + esc(p.text) + '</p>' +
+              '<p class="likeline">♥ ' + (p.likes || []).length + ' · 💬 ' + (p.comments || []).length + '</p></div></article>';
+        }).join('') : '');
+    wirePosts(main);
+    var form = document.getElementById('searchForm');
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      var v = document.getElementById('searchInput').value.trim();
+      rememberSearch(v);
+      history.replaceState(null, '', 'search.html' + (v ? '?q=' + encodeURIComponent(v) : ''));
+      searchBackend = null; searchBackendKey = ''; renderSearch();
+    };
+    var searchInput = document.getElementById('searchInput');
+    searchInput.oninput = function () {
+      var v = searchInput.value, pos = searchInput.selectionStart;
+      history.replaceState(null, '', 'search.html' + (v.trim() ? '?q=' + encodeURIComponent(v.trim()) : ''));
+      searchBackend = null; searchBackendKey = '';
+      renderSearch();
+      var next = document.getElementById('searchInput');
+      next.focus(); if (pos !== null) next.setSelectionRange(pos, pos);
+    };
+    var clear = document.getElementById('searchClear');
+    if (clear) clear.onclick = function () {
+      history.replaceState(null, '', 'search.html');
+      searchBackend = null; searchBackendKey = ''; renderSearch();
+      document.getElementById('searchInput').focus();
+    };
+    main.querySelectorAll('[data-searchtype]').forEach(function (b) {
+      b.onclick = function () { searchType = b.getAttribute('data-searchtype');
+        searchBackend = null; searchBackendKey = ''; renderSearch(); };
+    });
+    document.getElementById('searchSort').onchange = function (e) {
+      searchSort = (e.target as HTMLSelectElement).value;
+      searchBackend = null; searchBackendKey = ''; renderSearch();
+    };
+    main.querySelectorAll('[data-recent]').forEach(function (b) {
+      b.onclick = function () {
+        history.replaceState(null, '', 'search.html?q=' + encodeURIComponent(b.getAttribute('data-recent')));
+        searchBackend = null; searchBackendKey = ''; renderSearch();
+      };
+    });
+    var clearRecent = document.getElementById('clearRecent');
+    if (clearRecent) clearRecent.onclick = function () {
+      try { localStorage.removeItem('rowdyRecentSearches'); } catch (e) { /* ignore */ }
+      renderSearch();
+    };
+    main.querySelectorAll('.searchfollow').forEach(function (b) {
+      b.onclick = function () {
+        var author = b.getAttribute('data-author');
+        var i = me().following.indexOf(author);
+        if (i !== -1) { me().following.splice(i, 1); save(); renderSearch(); return; }
+        var check = C.canFollow(ctx(), author);
+        if (!check.ok) { toast(check.reason); return; }
+        me().following.push(author); save(); renderSearch(); toast('Following ' + author);
       };
     });
   }
@@ -1158,6 +1337,7 @@ interface Element {
     if (!main) return;
     if (page === 'home') renderHome();
     else if (page === 'explore') renderExplore();
+    else if (page === 'search') renderSearch();
     else if (page === 'reels') renderReels();
     else if (page === 'create') renderCreate();
     else if (page === 'profile') renderProfile();
