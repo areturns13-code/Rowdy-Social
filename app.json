@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Rowdy Social",
+    "slug": "rowdy-social",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "rowdysocial",
+    "userInterfaceStyle": "dark",
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.palmyflask.rowdysocial" },
+    "android": { "package": "com.palmyflask.rowdysocial" },
+    "web": { "bundler": "metro" }
+  }
+}
