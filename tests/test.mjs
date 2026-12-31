@@ -115,7 +115,8 @@ test('Rowdy Social logo is home, no duplicate Home nav word', () => {
   // mobile bottom bar keeps only the ⌂ icon via PAGES[0]
   assert.ok(web.includes('<a class="logo" href="index.html" aria-label="Rowdy Social — home"'));
   assert.ok(web.includes('PAGES.slice(1).map'));
-  assert.ok(web.includes('[PAGES[0], PAGES[2], PAGES[4], PAGES[3], PAGES[6]]'));
+  assert.ok(web.includes("[['index.html', 'Home', '⌂'], ['search.html', 'Search', '⌕']"));
+  assert.ok(web.includes("['activity.html', 'Activity', '♡'], ['profile.html', 'Profile', '◉']]"));
   assert.ok(!web.includes('Home feed'));
   const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
   assert.ok(app.includes("accessibilityLabel=\"Rowdy Social — home\" onPress={() => setTab('home')}"));
@@ -814,6 +815,26 @@ test('Android APK + Mac app + alpha/beta/prerelease/release workflows', () => {
   const doc = fs.readFileSync(path.join(root, 'docs/RELEASE.md'), 'utf8');
   for (const n of ['Android APK', 'Mac app', 'unsigned', 'right-click', 'Alpha', 'Beta', 'No iPhone'])
     assert.ok(doc.includes(n), n);
+});
+
+test('photo layout: white profile/feed/bottom bar website + app', () => {
+  const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  for (const n of ['feedtop','Camera — create post','aria-label="Messages"','profiletop','nickname',
+                   'Edit Profile','Story Highlights','profilestats','gradienttile','renderActivity',
+                   "'Tagged'"])
+    assert.ok(web.includes(n), 'web ' + n);
+  for (const n of ['body:not([data-page="login"])','--bg:#fff','.editprofilebtn','.profiletabs button',
+                   '#bottomnav{background:#fff!important'])
+    assert.ok(css.includes(n), 'css ' + n);
+  assert.ok(fs.existsSync(path.join(root, 'website/activity.html')));
+  for (const n of ["tab === 'activity'", 'Edit Profile', 'Story Highlights', 'profileStats',
+                   "['activity', '♡', 'Activity']", "backgroundColor: '#ffffff'",
+                   'Camera — create post', 'nickname'])
+    assert.ok(app.includes(n), 'app ' + n);
+  // login/signup keep the dark video card, not the white theme
+  assert.ok(css.includes('.logincard,.signupwrap .authcard{background:rgba(7,13,28,.62)'));
 });
 
 console.log(`\n${passed} tests passed`);

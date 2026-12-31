@@ -561,3 +561,100 @@ box-shadow:0 0 34px 14px rgba(254,240,138,.35),inset -14px -8px 0 rgba(202,180,9
 .logingithub{background:#24292f;color:#fff}.logingoogle{background:#fff;color:#111827}
 .loginemail{width:100%;margin-top:10px;border:0;border-radius:999px;padding:13px;font-weight:800;color:#fff;background:linear-gradient(135deg,#6366f1,#2563eb);box-shadow:0 0 24px rgba(99,102,241,.65);cursor:pointer}
 .signupcard{margin:0 auto}.signupcard .authcard{margin-top:14px}
+
+/* --- Photo layout: clean white profile / feed / bottom bar (original Rowdy branding) --- */
+body:not([data-page="login"]):not([data-page="signup"]){
+ --bg:#fff;--panel:#fff;--panel2:#efefef;--line:#dbdbdb;--text:#111;--muted:#737373;
+ background:#fff;color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) a{color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) #sidebar{background:#fff;border-right:1px solid #dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .logo{color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .modebox{background:#efefef}
+body:not([data-page="login"]):not([data-page="signup"]) .modebtn{color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .modebtn.on{color:#fff}
+body:not([data-page="login"]):not([data-page="signup"]) .navlink{color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .navlink:hover{background:#fafafa}
+body:not([data-page="login"]):not([data-page="signup"]) .sideicon,
+body:not([data-page="login"]):not([data-page="signup"]) .sideprofile,
+body:not([data-page="login"]):not([data-page="signup"]) .accountrow,
+body:not([data-page="login"]):not([data-page="signup"]) .notifpanel{background:#fff;border-color:#dbdbdb;color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .card{background:#fff;border-color:#dbdbdb;color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) input,
+body:not([data-page="login"]):not([data-page="signup"]) textarea,
+body:not([data-page="login"]):not([data-page="signup"]) select{background:#fafafa;color:#111;border-color:#dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .search{background:#efefef;border:0}
+body:not([data-page="login"]):not([data-page="signup"]) .composer{background:#fff;border-color:#dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .composer textarea{background:#fff;border:0}
+body:not([data-page="login"]):not([data-page="signup"]) .post{border-bottom:1px solid #dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .act{color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .comment{border-top-color:#efefef}
+body:not([data-page="login"]):not([data-page="signup"]) .commentform input{background:#fff;border:0}
+body:not([data-page="login"]):not([data-page="signup"]) .stories{border-bottom:1px solid #efefef}
+body:not([data-page="login"]):not([data-page="signup"]) .story{color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .ring{background:linear-gradient(#fff,#fff) padding-box,conic-gradient(from 210deg,#facc15,#f97316,#ef4444,#ec4899,#8b5cf6,#facc15) border-box;border:3px solid transparent;color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .ring.add{background:#fff;color:#111;border:1px solid #dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .addbadge{border-color:#fff}
+body:not([data-page="login"]):not([data-page="signup"]) .feedtabs{border-bottom-color:#dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .feedtabs button{color:#737373}
+body:not([data-page="login"]):not([data-page="signup"]) .feedtabs button.on{color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .tag{background:#efefef;color:#111;border-color:#dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .btn.ghost{background:#efefef;color:#111;border-color:#dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .livebox{color:#737373;border-color:#dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .livebox.on{color:#15803d;border-color:#bbf7d0}
+body:not([data-page="login"]):not([data-page="signup"]) #rightrail{color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .railstats{border-color:#dbdbdb}
+body:not([data-page="login"]):not([data-page="signup"]) .trendrow:hover{background:#fafafa}
+body:not([data-page="login"]):not([data-page="signup"]) .firstpost{background:#fff}
+body:not([data-page="login"]):not([data-page="signup"]) code{background:#efefef}
+.feedtop{display:flex;align-items:center;justify-content:space-between;padding:6px 2px 12px;border-bottom:1px solid #efefef;margin-bottom:6px}
+.feedbrand{font-size:24px;font-weight:900;letter-spacing:-.03em;text-decoration:none;color:#111}
+.feedtopicon{position:relative;font-size:24px;text-decoration:none;color:#111;min-width:44px;min-height:44px;display:grid;place-items:center}
+.topbadge{position:absolute;top:2px;right:0;background:#ef4444;color:#fff;font-size:10px;font-weight:900;min-width:17px;height:17px;border-radius:99px;display:grid;place-items:center;padding:0 4px}
+.profiletop{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 14px}
+.nickname{font-size:20px;font-weight:800;color:#111;text-decoration:none}
+.hamburger{position:relative;background:none;border:0;font-size:26px;color:#111;cursor:pointer;min-width:44px;min-height:44px}
+.reddot{position:absolute;top:6px;right:4px;width:11px;height:11px;border-radius:50%;background:#ef4444;border:2px solid #fff}
+.profilemenu{display:grid;gap:2px;border:1px solid #dbdbdb;border-radius:14px;padding:8px;margin-bottom:14px;background:#fff}
+.profilemenu a{color:#111;text-decoration:none;font-weight:650;padding:11px 12px;border-radius:10px}
+.profilemenu a:hover{background:#fafafa}
+.profilehead2{display:flex;align-items:center;gap:26px;padding:2px}
+.avatarwrap{position:relative;flex:none}
+.avatarwrap .avatar{color:#52525b}
+.avatarplus{position:absolute;right:0;bottom:2px;width:26px;height:26px;border-radius:50%;background:#0095f6;color:#fff;display:grid;place-items:center;text-decoration:none;font-weight:900;border:3px solid #fff;font-size:15px}
+.profilestats{flex:1;display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+.profilestats span{display:grid;gap:2px}
+.profilestats strong{font-size:18px}
+.profilestats small{color:#262626;font-size:14px}
+.profilebio{padding:12px 2px 14px;line-height:1.45}
+.profilebio p{margin:2px 0}
+.mutedline{color:#737373;font-size:13px}
+.editprofilebtn{width:100%;background:#efefef;color:#111;border:1px solid #dbdbdb;border-radius:10px;padding:11px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+.editprofilebtn:hover{background:#e5e5e5}
+.editsection{margin-top:14px}
+.highlighthead{padding:20px 2px 2px}
+.highlighthead p{color:#262626;margin:3px 0 0;font-size:14px}
+body:not([data-page="login"]):not([data-page="signup"]) .highlight{color:#111}
+body:not([data-page="login"]):not([data-page="signup"]) .highlight .ring{width:66px;height:66px}
+body:not([data-page="login"]):not([data-page="signup"]) .highlightring{color:#fff}
+.profiletabs{border-top:1px solid #dbdbdb;gap:0;justify-content:space-around}
+.profiletabs button{flex:1;font-size:24px;padding:12px 2px;color:#a3a3a3;text-transform:none;letter-spacing:0}
+.profiletabs button.on{color:#111}
+.profiletabs button.on::after{top:-1px;height:1.5px;background:#111}
+.profilegrid{gap:3px}
+.gridtile{border-radius:0;background:#e5e5e5}
+.gridtile figcaption.always{opacity:1}
+.gradienttile{display:flex;align-items:flex-end}
+.activityrow{display:flex;gap:14px;align-items:center}
+.activityheart{font-size:30px}
+@media(max-width:700px){
+ body:not([data-page="login"]):not([data-page="signup"]) #sidebar{background:rgba(255,255,255,.96);border-bottom:1px solid #dbdbdb}
+ .feedtop{padding-left:14px;padding-right:14px}
+ .profiletop,.profilehead2,.profilebio,.highlighthead{padding-left:16px;padding-right:16px}
+ .editprofilebtn{width:calc(100% - 32px);margin:0 16px}
+ .profilemenu{margin-left:16px;margin-right:16px}
+ #bottomnav{background:#fff!important;border-top:1px solid #dbdbdb;backdrop-filter:none}
+ #bottomnav a{color:#111;font-size:27px}
+ #bottomnav a.active{color:#111;font-weight:900;text-shadow:0 0 0 #111}
+}
+
+.profilemenu[hidden],.editsection[hidden]{display:none!important}

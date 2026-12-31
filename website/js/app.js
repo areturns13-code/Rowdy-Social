@@ -120,7 +120,7 @@
         ['index.html', 'Home', '⌂'], ['explore.html', 'Explore', '◎'],
         ['search.html', 'Search', '⌕'],
         ['reels.html', 'Reels', '▶'], ['create.html', 'Create', '＋'],
-        ['messages.html', 'Messages', '✉'], ['profile.html', 'Profile', '◉'],
+        ['messages.html', 'Messages', '➤'], ['activity.html', 'Activity', '♡'], ['profile.html', 'Profile', '◉'],
         ['login.html', 'Login', '🔐'], ['signup.html', 'Sign up', '✎'],
         ['safety.html', 'Kids + Parents', '🛡'], ['about.html', 'About', 'ℹ'],
         ['contact.html', 'Contact', '✆'],
@@ -199,8 +199,11 @@
             layout.appendChild(rail);
         }
         var bottom = document.getElementById('bottomnav');
+        /* Photo bottom bar: home, search, create, heart (activity), profile. */
+        var bottomPages = [['index.html', 'Home', '⌂'], ['search.html', 'Search', '⌕'],
+            ['create.html', 'Create', '⊞'], ['activity.html', 'Activity', '♡'], ['profile.html', 'Profile', '◉']];
         if (bottom)
-            bottom.innerHTML = [PAGES[0], PAGES[2], PAGES[4], PAGES[3], PAGES[6]].map(function (p) {
+            bottom.innerHTML = bottomPages.map(function (p) {
                 return '<a class="' + (p[0] === here ? 'active' : '') + '" href="' + p[0] +
                     '" aria-label="' + p[1] + '"><span>' + p[2] + '</span></a>';
             }).join('');
@@ -517,7 +520,11 @@
             posts = posts.filter(function (p) { return me().following.indexOf(p.author) !== -1 || p.author === me().profile.name; });
         if (feedTab === 'saved')
             posts = posts.filter(function (p) { return me().saved.indexOf(p.id) !== -1; });
-        main.innerHTML = '<div id="screentime" class="banner" style="display:none"></div>' +
+        main.innerHTML = '<div class="feedtop"><a class="feedtopicon" href="create.html" aria-label="Camera — create post">📷</a>' +
+            '<a class="feedbrand" href="index.html">Rowdy Social</a>' +
+            '<a class="feedtopicon" href="messages.html" aria-label="Messages">➤' +
+            (me().threads.length ? '<b class="topbadge">' + me().threads.length + '</b>' : '') + '</a></div>' +
+            '<div id="screentime" class="banner" style="display:none"></div>' +
             '<div class="feedtabs" role="tablist">' +
             [['foryou', 'For you'], ['following', 'Following'], ['saved', 'Saved']].map(function (t) {
                 return '<button role="tab" data-feedtab="' + t[0] + '" class="' + (feedTab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
@@ -921,13 +928,29 @@
         var p = me().profile;
         var mine = me().posts.filter(function (x) { return !x.sample; });
         var likes = mine.reduce(function (n, x) { return n + x.likes.length; }, 0);
-        main.innerHTML = '<section class="card profilehead">' + avatar(p.name, p.color, 84) +
-            '<div><h1>' + esc(p.name) + '</h1><p class="sub">' + esc(p.handle) +
-            (p.isPrivate ? ' · 🔒 Private' : ' · Public') + ' · ' + (db.mode === 'kids' ? 'Kids Safe' : 'Adult') + '</p>' +
-            '<p>' + esc(p.bio) + '</p><div class="stats"><span><strong>' + mine.length + '</strong> posts</span>' +
-            '<span><strong>' + me().following.length + '</strong> following</span>' +
-            '<span><strong>' + likes + '</strong> likes received</span></div></div></section>' +
-            '<section class="card"><h2>Edit profile</h2><form id="profileForm" class="formgrid">' +
+        var nickname = p.handle.replace('@', '');
+        var notifCount = mine.reduce(function (n, x) { return n + x.likes.length + x.comments.length; }, 0);
+        var sampleTiles = me().posts.filter(function (x) { return x.sample && x.photo; });
+        main.innerHTML = '<div class="profiletop"><a class="nickname" href="login.html">' + esc(nickname) +
+            ' <span aria-hidden="true">⌄</span></a>' +
+            '<button class="hamburger" id="profileMenuBtn" aria-label="Profile menu">☰' +
+            (notifCount ? '<b class="reddot"></b>' : '') + '</button></div>' +
+            '<div class="profilemenu" id="profileMenu" hidden>' +
+            '<a href="activity.html">♡ Activity</a><a href="messages.html">➤ Messages</a>' +
+            '<a href="login.html">Login — email, Google, GitHub</a><a href="safety.html">Kids + Parents</a>' +
+            '<a href="about.html">About</a><a href="contact.html">Contact</a></div>' +
+            '<section class="profilehead2"><div class="avatarwrap">' + avatar(p.name, '#d4d4d8', 86) +
+            '<a class="avatarplus" href="create.html" aria-label="Add story">＋</a></div>' +
+            '<div class="profilestats">' +
+            '<span><strong>' + mine.length + '</strong><small>Posts</small></span>' +
+            '<span><strong>' + me().following.length + '</strong><small>Following</small></span>' +
+            '<span><strong>' + me().saved.length + '</strong><small>Saved</small></span></div></section>' +
+            '<div class="profilebio"><strong>' + esc(p.name) + '</strong>' +
+            '<p>' + esc(p.bio) + '</p><p class="mutedline">' + esc(p.handle) +
+            (p.isPrivate ? ' · 🔒 Private' : ' · Public') + ' · ' + (db.mode === 'kids' ? 'Kids Safe' : 'Adult') +
+            ' · ' + likes + ' likes received</p></div>' +
+            '<button class="editprofilebtn" id="editProfileBtn">Edit Profile</button>' +
+            '<section class="card editsection" id="editSection" hidden><form id="profileForm" class="formgrid">' +
             '<label>Name<input id="pfName" value="' + esc(p.name) + '"></label>' +
             '<label>Handle<input id="pfHandle" value="' + esc(p.handle) + '"></label>' +
             '<label>Bio<input id="pfBio" value="' + esc(p.bio) + '"></label>' +
@@ -936,25 +959,36 @@
             (db.mode === 'kids' ? ' disabled' : '') + '> Private account' +
             (db.mode === 'kids' ? ' (always on in Kids Safe)' : '') + '</label>' +
             '<button class="btn">Save profile</button></form>' +
-            '<p class="hint">Profile is saved on this device. Accounts: <a href="login.html">Login — email, Google, GitHub</a>. No fake followers here.</p></section>' +
-            '<div class="highlights">' + me().stories.map(function (st) {
-            return '<button class="highlight" data-hl="' + esc(st.text) + '"><span class="ring" style="background:' + esc(st.color) + '">' + esc(st.author.charAt(0)) + '</span><small>' + esc(st.sample ? 'Sample' : st.author) + '</small></button>';
-        }).join('') +
-            '<a class="highlight" href="create.html"><span class="ring add">＋</span><small>New</small></a></div>' +
-            '<div class="profiletabs">' + [['posts', '▦ Posts'], ['reels', '▶ Reels'], ['saved', '🔖 Saved']].map(function (t) {
-            return '<button data-ptab="' + t[0] + '" class="' + (profileTab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+            '<p class="hint">Profile is saved on this device. No fake followers here.</p></section>' +
+            '<div class="highlighthead"><strong>Story Highlights</strong>' +
+            '<p>Keep your favorite stories on your profile.</p></div>' +
+            '<div class="highlights"><a class="highlight" href="create.html"><span class="ring add">＋</span><small>New</small></a>' +
+            me().stories.map(function (st) {
+                return '<button class="highlight" data-hl="' + esc(st.text) + '"><span class="ring highlightring" style="background:' + esc(st.color) + '">' + esc(st.author.charAt(0)) + '</span><small>' + esc(st.sample ? 'Sample' : st.author) + '</small></button>';
+            }).join('') + '</div>' +
+            '<div class="profiletabs">' + [['posts', '▦', 'Posts'], ['reels', '▶', 'Reels'], ['saved', '⌖', 'Tagged']].map(function (t) {
+            return '<button data-ptab="' + t[0] + '" title="' + t[2] + '" aria-label="' + t[2] + '" class="' + (profileTab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
         }).join('') + '</div>' +
             (profileTab === 'reels'
                 ? '<div class="profilegrid">' + me().reels.map(function (r) { return '<a class="gridtile reel" href="reels.html" style="background:linear-gradient(160deg,' + esc(r.color1) + ',' + esc(r.color2) + ')"><span>▶</span><small>' + esc(r.caption.slice(0, 40)) + (r.sample ? ' · SAMPLE' : '') + '</small></a>'; }).join('') + '</div>'
                 : profileTab === 'saved'
                     ? (me().posts.filter(function (x) { return me().saved.indexOf(x.id) !== -1; }).length
                         ? me().posts.filter(function (x) { return me().saved.indexOf(x.id) !== -1; }).map(postCard).join('')
-                        : '<section class="card empty">No saved posts yet.</section>')
-                    : '<div class="profilegrid">' + mine.filter(function (x) { return x.photo; }).map(function (x) {
-                        return '<figure class="gridtile"><img alt="Your post" src="' + x.photo + '"><figcaption>♥ ' + x.likes.length + ' · 💬 ' + x.comments.length + '</figcaption></figure>';
-                    }).join('') + '</div>' +
+                        : '<section class="card empty">No tagged posts yet — posts you save show here.</section>')
+                    : '<div class="profilegrid">' + (mine.length ? mine.map(function (x, i) {
+                        var grads = ['linear-gradient(150deg,#fde68a,#f97316,#ef4444)', 'linear-gradient(150deg,#fb923c,#ec4899,#8b5cf6)', 'linear-gradient(150deg,#f43f5e,#a855f7,#4f46e5)', 'linear-gradient(150deg,#facc15,#f97316,#db2777)'];
+                        return x.photo ? '<figure class="gridtile"><img alt="Your post" src="' + x.photo + '"><figcaption>♥ ' + x.likes.length + ' · 💬 ' + x.comments.length + '</figcaption></figure>'
+                            : '<figure class="gridtile gradienttile" style="background:' + grads[i % 4] + '"><figcaption class="always">' + esc(x.text.slice(0, 40)) + ' · ♥ ' + x.likes.length + '</figcaption></figure>';
+                    }).join('')
+                        : sampleTiles.map(function (x) { return '<figure class="gridtile"><img alt="Sample post" src="' + x.photo + '"><figcaption class="always">SAMPLE · ♥ ' + x.likes.length + '</figcaption></figure>'; }).join('')) + '</div>' +
                         (mine.length ? mine.map(postCard).join('') : '<section class="card empty firstpost"><div class="firstposticon">📸</div><h2>No posts yet</h2><p>Share your first photo or short post with Rowdy Social.</p><a class="firstpostbtn" href="create.html"><span class="firstpostplus">＋</span> Create your first post</a></section>'));
         wirePosts(main);
+        var eb = document.getElementById('editProfileBtn');
+        if (eb)
+            eb.onclick = function () { var es = document.getElementById('editSection'); es.hidden = !es.hidden; };
+        var mb = document.getElementById('profileMenuBtn');
+        if (mb)
+            mb.onclick = function () { var pm = document.getElementById('profileMenu'); pm.hidden = !pm.hidden; };
         main.querySelectorAll('[data-ptab]').forEach(function (b) { b.onclick = function () { profileTab = b.getAttribute('data-ptab'); renderProfile(); }; });
         main.querySelectorAll('[data-hl]').forEach(function (b) { b.onclick = function () { toast(b.getAttribute('data-hl')); }; });
         document.getElementById('profileForm').onsubmit = function (e) {
@@ -970,6 +1004,16 @@
             renderProfile();
             toast('Profile saved.');
         };
+    }
+    function renderActivity() {
+        var mine = me().posts.filter(function (x) { return !x.sample; });
+        var rows = mine.filter(function (x) { return x.likes.length || x.comments.length; }).map(function (x) {
+            return '<section class="card activityrow"><span class="activityheart">♡</span><div><strong>' +
+                x.likes.length + ' likes · ' + x.comments.length + ' comments</strong><p class="hint">“' +
+                esc(x.text.slice(0, 80)) + '”</p></div></section>';
+        }).join('');
+        main.innerHTML = '<h1>Activity</h1><p class="sub">Likes and comments on your posts.</p>' +
+            (rows || '<section class="card empty">No activity yet. Likes and comments on your posts show here.</section>');
     }
     function renderMessages() {
         if (db.mode === 'kids' && !db.parental.approvedContacts.length) {
@@ -1781,6 +1825,8 @@
             renderProfile();
         else if (page === 'messages')
             renderMessages();
+        else if (page === 'activity')
+            renderActivity();
         else if (page === 'safety')
             renderSafety();
         else if (page === 'languages')

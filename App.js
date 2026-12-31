@@ -76,6 +76,11 @@ export default function App() {
   const socketRef = useRef(null);
   const dbRef = useRef(db); dbRef.current = db;
   const [profileTab, setProfileTab] = useState('posts');
+  const [editOpen, setEditOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editHandle, setEditHandle] = useState('');
+  const [editBio, setEditBio] = useState('');
   const [session, setSession] = useState(null);
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
@@ -459,16 +464,47 @@ export default function App() {
   return (
     <SafeAreaView style={s.root}>
       <View style={s.header}>
-        {/* Rowdy Social logo is Home — tap it to go home. */}
-        <TouchableOpacity style={s.logoTap} accessibilityRole="button"
-          accessibilityLabel="Rowdy Social — home" onPress={() => setTab('home')}>
-          <View style={s.logoBadge}><Text style={s.logoText}>R</Text></View>
-          <Text style={s.logo}>Rowdy Social</Text>
-        </TouchableOpacity>
+        {tab === 'profile' ? (
+          <TouchableOpacity style={s.logoTap} accessibilityRole="button"
+            accessibilityLabel="Account" onPress={() => setTab('login')}>
+            <Text style={s.nickname}>{me.profile.handle.replace('@', '')} ⌄</Text>
+          </TouchableOpacity>
+        ) : (
+          <>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Camera — create post"
+              onPress={() => setTab('create')}><Text style={s.headerIcon}>📷</Text></TouchableOpacity>
+            <TouchableOpacity style={s.logoTap} accessibilityRole="button"
+              accessibilityLabel="Rowdy Social — home" onPress={() => setTab('home')}>
+              <Text style={s.logo}>Rowdy Social</Text>
+            </TouchableOpacity>
+          </>
+        )}
+        {tab === 'profile' ? (
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Profile menu"
+            onPress={() => setMenuOpen(!menuOpen)}>
+            <Text style={s.headerIcon}>☰</Text>
+            {me.posts.some((x) => !x.sample && (x.likes.length || x.comments.length)) &&
+              <View style={s.redDot} />}
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Messages"
+            onPress={() => setTab('messages')}><Text style={s.headerIcon}>➤</Text></TouchableOpacity>
+        )}
+      </View>
+      {tab === 'profile' && menuOpen && (
+        <View style={s.profileMenu}>
+          {[['activity', '♡ Activity'], ['messages', '➤ Messages'], ['reels', '▶ Reels'],
+            ['login', 'Login — email, Google, GitHub'], ['signup', 'Create account']].map(([key, label]) => (
+            <TouchableOpacity key={key} onPress={() => { setMenuOpen(false); setTab(key); }}>
+              <Text style={s.menuRow}>{label}</Text></TouchableOpacity>
+          ))}
+        </View>
+      )}
+      <View style={s.modeRow}>
         <TouchableOpacity style={[s.modeBtn, db.mode === 'adult' && s.modeOn]} onPress={() => setMode('adult')}>
-          <Text style={s.modeText}>Adult</Text></TouchableOpacity>
+          <Text style={[s.modeText, db.mode === 'adult' && s.modeTextOn]}>Adult</Text></TouchableOpacity>
         <TouchableOpacity style={[s.modeBtn, db.mode === 'kids' && s.kidsOn]} onPress={() => setMode('kids')}>
-          <Text style={s.modeText}>Kids Safe</Text></TouchableOpacity>
+          <Text style={[s.modeText, db.mode === 'kids' && s.modeTextOn]}>Kids Safe</Text></TouchableOpacity>
       </View>
       <Text style={[s.muted, { paddingHorizontal: 16, color: liveOn ? '#4ade80' : '#a8a29e' }]}>
         {liveOn ? '● Live real-time · ' + online.length + ' online'
@@ -821,30 +857,82 @@ export default function App() {
         </ScrollView>
       )}
 
+      {tab === 'activity' && (
+        <ScrollView contentContainerStyle={s.page}>
+          <Text style={s.h1}>Activity</Text>
+          <Text style={s.muted}>Likes and comments on your posts.</Text>
+          {me.posts.filter((x) => !x.sample && (x.likes.length || x.comments.length)).length
+            ? me.posts.filter((x) => !x.sample && (x.likes.length || x.comments.length)).map((x) => (
+              <View key={x.id} style={[s.card, s.row]}>
+                <Text style={s.activityHeart}>♡</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.bold}>{x.likes.length} likes · {x.comments.length} comments</Text>
+                  <Text style={s.muted}>“{x.text.slice(0, 80)}”</Text>
+                </View>
+              </View>))
+            : <View style={s.card}><Text style={s.muted}>No activity yet. Likes and comments on your posts show here.</Text></View>}
+        </ScrollView>
+      )}
+
       {tab === 'profile' && (
         <ScrollView contentContainerStyle={s.page}>
-          <View style={[s.avatar, s.bigAvatar, { backgroundColor: me.profile.color }]}>
-            <Text style={s.bigAvatarText}>{me.profile.name.charAt(0)}</Text></View>
-          <Text style={s.h1}>{me.profile.name}</Text>
-          <Text style={s.muted}>{me.profile.handle}{me.profile.isPrivate ? ' · 🔒 Private' : ''} · {db.mode === 'kids' ? 'Kids Safe' : 'Adult'}</Text>
+          <View style={s.profileHead}>
+            <View>
+              <View style={[s.avatar, s.bigAvatar, { backgroundColor: '#d4d4d8' }]}>
+                <Text style={[s.bigAvatarText, { color: '#52525b' }]}>{me.profile.name.charAt(0)}</Text></View>
+              <TouchableOpacity style={s.avatarPlus} onPress={addStory} accessibilityLabel="Add story">
+                <Text style={s.avatarPlusText}>＋</Text></TouchableOpacity>
+            </View>
+            <View style={s.profileStats}>
+              {[[me.posts.filter((x) => !x.sample).length, 'Posts'],
+                [me.following.length, 'Following'],
+                [(me.saved || []).length, 'Saved']].map(([n, label]) => (
+                <View key={label} style={s.statCol}>
+                  <Text style={s.statNum}>{n}</Text><Text style={s.statLabel}>{label}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+          <Text style={s.bold}>{me.profile.name}</Text>
           <Text style={s.postText}>{me.profile.bio}</Text>
-          <Text style={s.muted}>{me.posts.filter((p) => !p.sample).length} posts · {me.following.length} following</Text>
-          <Text style={[s.muted, { marginTop: 14 }]}>Profile saves on this device. No fake followers.
-            Parental controls: Kids + Parents on the website.</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 16 }}>
+          <Text style={s.muted}>{me.profile.handle}{me.profile.isPrivate ? ' · 🔒 Private' : ' · Public'} · {db.mode === 'kids' ? 'Kids Safe' : 'Adult'} · No fake followers.</Text>
+          <TouchableOpacity style={s.editProfileBtn} accessibilityRole="button"
+            onPress={() => { setEditName(me.profile.name); setEditHandle(me.profile.handle);
+              setEditBio(me.profile.bio); setEditOpen(!editOpen); }}>
+            <Text style={s.editProfileText}>Edit Profile</Text></TouchableOpacity>
+          {editOpen && (
+            <View style={s.card}>
+              <TextInput style={s.input} placeholder="Name" value={editName} onChangeText={setEditName} />
+              <TextInput style={s.input} placeholder="@handle" value={editHandle}
+                onChangeText={setEditHandle} autoCapitalize="none" />
+              <TextInput style={s.input} placeholder="Bio" value={editBio} onChangeText={setEditBio} />
+              <TouchableOpacity style={s.bigBtn} onPress={() => {
+                mutate((d, m) => {
+                  m.profile.name = C.cleanText(editName, 40) || m.profile.name;
+                  const h = C.cleanText(editHandle, 30).replace(/\s/g, '');
+                  if (h) m.profile.handle = h.charAt(0) === '@' ? h : '@' + h;
+                  m.profile.bio = C.cleanText(editBio, 160);
+                });
+                setEditOpen(false); Alert.alert('Profile', 'Profile saved on this device.');
+              }}><Text style={s.bigBtnText}>Save profile</Text></TouchableOpacity>
+            </View>
+          )}
+          <Text style={[s.bold, { marginTop: 20 }]}>Story Highlights</Text>
+          <Text style={s.muted}>Keep your favorite stories on your profile.</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 14 }}>
+            <TouchableOpacity style={s.story} onPress={addStory}>
+              <View style={[s.ring, s.highlightAdd]}><Text style={s.highlightPlus}>＋</Text></View>
+              <Text style={s.storyLabel}>New</Text></TouchableOpacity>
             {me.stories.map((st) => (
               <TouchableOpacity key={st.id} style={s.story} onPress={() => setStory(st)}>
                 <View style={[s.ring, { backgroundColor: st.color }]}><Text style={s.ringText}>{st.author.charAt(0)}</Text></View>
                 <Text style={s.storyLabel}>{st.sample ? 'Sample' : st.author}</Text></TouchableOpacity>
             ))}
-            <TouchableOpacity style={s.story} onPress={addStory}>
-              <View style={[s.ring, { backgroundColor: '#1f1f2a' }]}><Text style={s.ringText}>＋</Text></View>
-              <Text style={s.storyLabel}>New</Text></TouchableOpacity>
           </ScrollView>
           <View style={s.feedTabs}>
-            {[['posts', '▦ Posts'], ['reels', '▶ Reels'], ['saved', '🔖 Saved']].map(([key, label]) => (
+            {[['posts', '▦'], ['reels', '▶'], ['saved', '⌖']].map(([key, label]) => (
               <TouchableOpacity key={key} onPress={() => setProfileTab(key)} style={[s.feedTab, profileTab === key && s.feedTabOn]}>
-                <Text style={[s.feedTabText, profileTab === key && s.feedTabTextOn]}>{label}</Text>
+                <Text style={[s.profileTabIcon, profileTab === key && s.feedTabTextOn]}>{label}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -859,13 +947,16 @@ export default function App() {
           ) : profileTab === 'saved' ? (
             me.posts.filter((p) => (me.saved || []).includes(p.id)).length
               ? me.posts.filter((p) => (me.saved || []).includes(p.id)).map((p) => <PostCard key={p.id} p={p} />)
-              : <Text style={s.muted}>No saved posts yet.</Text>
+              : <Text style={s.muted}>No tagged posts yet — posts you save show here.</Text>
           ) : (
             <View>
               <View style={s.grid}>
-                {me.posts.filter((p) => !p.sample).map((p) => (
-                  <View key={p.id} style={[s.gridTile, { backgroundColor: me.profile.color }]}>
-                    <Text style={s.gridCaption}>{p.text || 'Photo post'}</Text>
+                {(me.posts.filter((p) => !p.sample).length
+                  ? me.posts.filter((p) => !p.sample)
+                  : me.posts.filter((p) => p.sample)).map((p, i) => (
+                  <View key={p.id} style={[s.gridTile, { backgroundColor:
+                    ['#f97316', '#ec4899', '#8b5cf6', '#ef4444', '#f59e0b', '#db2777'][i % 6] }]}>
+                    <Text style={s.gridCaption}>{p.sample ? 'SAMPLE · ' : ''}{p.text || 'Photo post'}</Text>
                     <Text style={s.gridCaption}>♥ {p.likes.length} · 💬 {p.comments.length}</Text>
                   </View>
                 ))}
@@ -965,12 +1056,11 @@ export default function App() {
 
       <View style={s.bottomNav}>
         {/* Home is the Rowdy Social logo above; bottom bar keeps only the ⌂ icon, no "Home" word. */}
-        {[['home', '⌂', ''], ['search', '⌕', 'Search'], ['reels', '▶', 'Reels'], ['create', '＋', 'Create'],
-          ['messages', '✉', 'Messages'], ['profile', '◉', 'Profile']].map(([key, icon, label]) => (
+        {[['home', '⌂', ''], ['search', '⌕', 'Search'], ['create', '⊞', 'Create'],
+          ['activity', '♡', 'Activity'], ['profile', '◉', 'Profile']].map(([key, icon, label]) => (
           <TouchableOpacity key={key} style={s.navItem} onPress={() => setTab(key)}
             accessibilityRole="button" accessibilityLabel={label || 'Home'}>
             <Text style={[s.navIcon, tab === key && s.navOn]}>{icon}</Text>
-            {!!label && <Text style={[s.navLabel, tab === key && s.navOn]}>{label}</Text>}
           </TouchableOpacity>
         ))}
       </View>
@@ -979,21 +1069,41 @@ export default function App() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0b0b0f' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 14 },
+  root: { flex: 1, backgroundColor: '#ffffff' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#efefef' },
   logoBadge: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#f97316', alignItems: 'center', justifyContent: 'center' },
   logoText: { color: '#fff', fontWeight: '900', fontSize: 21 },
   logoTap: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  logo: { color: '#fff7ed', fontWeight: '900', fontSize: 20 },
-  modeBtn: { borderWidth: 1, borderColor: '#2b2b38', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  logo: { color: '#111111', fontWeight: '900', fontSize: 23, letterSpacing: -0.5, textAlign: 'center' },
+  modeBtn: { borderWidth: 1, borderColor: '#dbdbdb', backgroundColor: '#efefef', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   modeOn: { backgroundColor: '#dc2626', borderColor: '#dc2626' },
   kidsOn: { backgroundColor: '#16a34a', borderColor: '#16a34a' },
-  modeText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  modeText: { color: '#111111', fontWeight: '800', fontSize: 13 },
+  modeTextOn: { color: '#ffffff' },
+  modeRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
+  headerIcon: { color: '#111111', fontSize: 25, minWidth: 40, textAlign: 'center' },
+  nickname: { color: '#111111', fontWeight: '800', fontSize: 20 },
+  redDot: { position: 'absolute', top: 2, right: 6, width: 11, height: 11, borderRadius: 6, backgroundColor: '#ef4444', borderWidth: 2, borderColor: '#ffffff' },
+  profileMenu: { borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 14, marginHorizontal: 16, padding: 8, backgroundColor: '#ffffff' },
+  menuRow: { color: '#111111', fontWeight: '650', padding: 11, fontSize: 15 },
+  profileHead: { flexDirection: 'row', alignItems: 'center', gap: 26, marginBottom: 12 },
+  avatarPlus: { position: 'absolute', right: 0, bottom: 2, width: 27, height: 27, borderRadius: 14, backgroundColor: '#0095f6', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#ffffff' },
+  avatarPlusText: { color: '#ffffff', fontWeight: '900', fontSize: 15 },
+  profileStats: { flex: 1, flexDirection: 'row' },
+  statCol: { flex: 1, alignItems: 'center' },
+  statNum: { color: '#111111', fontWeight: '900', fontSize: 18 },
+  statLabel: { color: '#262626', fontSize: 14 },
+  editProfileBtn: { backgroundColor: '#efefef', borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 10, padding: 11, alignItems: 'center', marginTop: 14, minHeight: 44, justifyContent: 'center' },
+  editProfileText: { color: '#111111', fontWeight: '700', fontSize: 15 },
+  highlightAdd: { backgroundColor: '#ffffff', borderColor: '#dbdbdb' },
+  highlightPlus: { color: '#111111', fontSize: 26, fontWeight: '300' },
+  profileTabIcon: { color: '#a3a3a3', fontSize: 25 },
+  activityHeart: { color: '#111111', fontSize: 30 },
   page: { padding: 16, paddingBottom: 30 },
-  h1: { color: '#fff7ed', fontSize: 27, fontWeight: '900', marginBottom: 6 },
-  muted: { color: '#a8a29e', lineHeight: 20 },
-  bold: { color: '#fff7ed', fontWeight: '800' },
-  card: { backgroundColor: '#17171f', borderWidth: 1, borderColor: '#2b2b38', borderRadius: 18, padding: 14, marginTop: 14 },
+  h1: { color: '#111111', fontSize: 27, fontWeight: '900', marginBottom: 6 },
+  muted: { color: '#737373', lineHeight: 20 },
+  bold: { color: '#111111', fontWeight: '800' },
+  card: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 18, padding: 14, marginTop: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontWeight: '900', fontSize: 18 },
@@ -1002,33 +1112,33 @@ const s = StyleSheet.create({
   art: { borderRadius: 14, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   artText: { color: '#fff', fontSize: 34, fontWeight: '900' },
   artSub: { color: 'rgba(255,255,255,.85)', fontWeight: '800', marginTop: 8, letterSpacing: 2 },
-  postText: { color: '#fff7ed', fontSize: 16, lineHeight: 23, marginVertical: 10 },
-  act: { color: '#fff7ed', fontWeight: '800', padding: 8 },
+  postText: { color: '#111111', fontSize: 16, lineHeight: 23, marginVertical: 10 },
+  act: { color: '#111111', fontWeight: '800', padding: 8 },
   liked: { color: '#fb7185' },
-  comment: { color: '#e7e5e4', paddingVertical: 5, lineHeight: 20 },
-  input: { backgroundColor: '#1f1f2a', color: '#fff7ed', borderWidth: 1, borderColor: '#2b2b38',
+  comment: { color: '#262626', paddingVertical: 5, lineHeight: 20 },
+  input: { backgroundColor: '#fafafa', color: '#111111', borderWidth: 1, borderColor: '#dbdbdb',
     borderRadius: 12, padding: 12, marginTop: 10 },
   textarea: { minHeight: 110, textAlignVertical: 'top' },
-  smallBtn: { backgroundColor: '#1f1f2a', borderWidth: 1, borderColor: '#2b2b38', borderRadius: 999,
+  smallBtn: { backgroundColor: '#efefef', borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 999,
     paddingHorizontal: 13, paddingVertical: 8, marginTop: 10 },
-  smallBtnText: { color: '#fff7ed', fontWeight: '800', fontSize: 13 },
+  smallBtnText: { color: '#111111', fontWeight: '800', fontSize: 13 },
   bigBtn: { backgroundColor: '#dc2626', borderRadius: 999, padding: 15, alignItems: 'center', marginTop: 16 },
-  firstPost: { alignItems: 'center', padding: 28, marginTop: 14, borderWidth: 1, borderColor: '#26262f', borderRadius: 20, backgroundColor: '#101016' },
+  firstPost: { alignItems: 'center', padding: 28, marginTop: 14, borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 20, backgroundColor: '#ffffff' },
   firstPostIcon: { width: 76, height: 76, borderRadius: 24, backgroundColor: '#f97316', alignItems: 'center', justifyContent: 'center', marginBottom: 14, transform: [{ rotate: '-4deg' }], shadowColor: '#dc2626', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
   firstPostIconText: { fontSize: 36 },
-  firstPostTitle: { color: '#fff', fontWeight: '900', fontSize: 24, marginBottom: 6 },
+  firstPostTitle: { color: '#111111', fontWeight: '900', fontSize: 24, marginBottom: 6 },
   firstPostBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#e11d48', borderRadius: 999, paddingVertical: 16, paddingHorizontal: 28, marginTop: 20, shadowColor: '#db2777', shadowOpacity: 0.45, shadowRadius: 20, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
   firstPostPlus: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
   firstPostPlusText: { color: '#fff', fontWeight: '900', fontSize: 16 }, 
-  ghostBtn: { backgroundColor: '#1f1f2a' },
+  ghostBtn: { backgroundColor: '#737373' },
   oauthBtn: { backgroundColor: '#ffffff' },
   oauthBtnText: { color: '#111111', fontWeight: '900', fontSize: 16 },
   bigBtnText: { color: '#fff', fontWeight: '900', fontSize: 16 },
   story: { alignItems: 'center', marginRight: 14, width: 72 },
-  ring: { width: 62, height: 62, borderRadius: 31, borderWidth: 3, borderColor: '#f97316',
+  ring: { width: 64, height: 64, borderRadius: 32, borderWidth: 3, borderColor: '#ec4899',
     alignItems: 'center', justifyContent: 'center' },
   ringText: { color: '#fff', fontWeight: '900', fontSize: 24 },
-  storyLabel: { color: '#e7e5e4', fontSize: 11, marginTop: 5 },
+  storyLabel: { color: '#111111', fontSize: 11, marginTop: 5 },
   reel: { justifyContent: 'center', alignItems: 'center', margin: 12, borderRadius: 22, overflow: 'hidden' },
   reelPlay: { color: 'rgba(255,255,255,.92)', fontSize: 76 },
   reelSample: { color: '#fff', fontWeight: '900', letterSpacing: 2, marginTop: 10 },
@@ -1036,19 +1146,19 @@ const s = StyleSheet.create({
   storyViewer: { position: 'absolute', top: 70, left: 14, right: 14, bottom: 90, borderRadius: 22,
     padding: 20, justifyContent: 'center', zIndex: 10 },
   storyBig: { color: '#fff', fontSize: 32, fontWeight: '900', lineHeight: 40, marginVertical: 24 },
-  bottomNav: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#2b2b38', backgroundColor: '#0b0b0f', paddingVertical: 8 },
+  bottomNav: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#dbdbdb', backgroundColor: '#ffffff', paddingVertical: 6 },
   navItem: { flex: 1, alignItems: 'center', minHeight: 48 },
-  navIcon: { color: '#a8a29e', fontSize: 21 },
-  navLabel: { color: '#a8a29e', fontSize: 11, fontWeight: '700' },
-  navOn: { color: '#f97316' },
-  feedTabs: { flexDirection: 'row', gap: 26, borderBottomWidth: 1, borderBottomColor: '#262626', marginBottom: 8 },
+  navIcon: { color: '#111111', fontSize: 27 },
+  navLabel: { color: '#737373', fontSize: 11, fontWeight: '700' },
+  navOn: { color: '#111111', fontWeight: '900' },
+  feedTabs: { flexDirection: 'row', justifyContent: 'space-around', borderTopWidth: 1, borderTopColor: '#dbdbdb', borderBottomWidth: 1, borderBottomColor: '#efefef', marginBottom: 8 },
   feedTab: { paddingVertical: 11 },
   feedTabOn: { borderBottomWidth: 3, borderBottomColor: '#f97316' },
-  feedTabText: { color: '#a8a8a8', fontWeight: '800', fontSize: 16 },
-  feedTabTextOn: { color: '#f5f5f5' },
-  likeLine: { color: '#f5f5f5', fontWeight: '800', fontSize: 14, marginTop: 4 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 3, marginVertical: 12 },
-  gridTile: { width: '32.5%', aspectRatio: 1, borderRadius: 4, padding: 10, justifyContent: 'flex-end' },
+  feedTabText: { color: '#737373', fontWeight: '800', fontSize: 16 },
+  feedTabTextOn: { color: '#111111' },
+  likeLine: { color: '#111111', fontWeight: '800', fontSize: 14, marginTop: 4 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 3, marginVertical: 3 },
+  gridTile: { width: '32.5%', aspectRatio: 1, borderRadius: 0, padding: 10, justifyContent: 'flex-end' },
   gridPlay: { color: '#fff', fontSize: 36, textAlign: 'center' },
   gridCaption: { color: '#fff', fontSize: 11, fontWeight: '700', lineHeight: 15 },
   searchInput: { fontSize: 16, borderRadius: 14 },
@@ -1110,12 +1220,12 @@ const s = StyleSheet.create({
   signupToggleText: { color: '#fff', fontWeight: '800', fontSize: 19 },
   kidsBtn: { backgroundColor: '#14b8a6' },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, minHeight: 44 },
-  checkBox: { color: '#fff7ed', fontSize: 24 },
-  chip: { backgroundColor: '#1f1f2a', borderWidth: 1, borderColor: '#2b2b38', borderRadius: 999,
+  checkBox: { color: '#111111', fontSize: 24 },
+  chip: { backgroundColor: '#efefef', borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 999,
     paddingHorizontal: 14, paddingVertical: 9, marginRight: 8, marginBottom: 8 },
   chipOn: { backgroundColor: '#db2777', borderColor: '#db2777' },
-  chipText: { color: '#fff7ed', fontWeight: '800', fontSize: 13 },
+  chipText: { color: '#111111', fontWeight: '800', fontSize: 13 },
   chipTextOn: { color: '#fff' },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap' },
-  searchHead: { color: '#fff7ed', fontSize: 20, fontWeight: '900', marginTop: 18, marginBottom: 4 },
+  searchHead: { color: '#111111', fontSize: 20, fontWeight: '900', marginTop: 18, marginBottom: 4 },
 });
