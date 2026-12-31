@@ -1,0 +1,25 @@
+# GraphQL API (Meta/Instagram use GraphQL; X exposes GraphQL internally).
+enum Mode { KIDS ADULT }
+type User { id: ID! handle: String! mode: Mode! isPrivate: Boolean! }
+type Comment { id: ID! author: User! text: String! createdAt: String! }
+type Post { id: ID! mode: Mode! author: User! text: String! photoUrl: String
+  tags: [String!]! likeCount: Int! repostCount: Int! comments: [Comment!]!
+  createdAt: String! sample: Boolean! }
+type Story { id: ID! mode: Mode! author: User! caption: String expiresAt: String! }
+type Reel { id: ID! mode: Mode! author: User! caption: String! videoUrl: String likeCount: Int! }
+type Query {
+  feed(mode: Mode!, search: String): [Post!]!
+  stories(mode: Mode!): [Story!]!
+  reels(mode: Mode!): [Reel!]!
+  profile(handle: String!): User
+}
+type Mutation {
+  createPost(mode: Mode!, text: String!, photoUrl: String): Post!
+  likePost(id: ID!): Post!
+  repost(id: ID!): Post!
+  addComment(postId: ID!, text: String!): Comment!
+  createStory(mode: Mode!, caption: String): Story!
+  # Kids Safe: server rejects DMs/follows to non-parent-approved handles.
+  sendMessage(mode: Mode!, toHandle: String!, text: String!): Boolean!
+  follow(mode: Mode!, handle: String!): Boolean!
+}

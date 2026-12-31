@@ -33,7 +33,7 @@
     return {
       profile: { name: 'My Profile', handle: '@me', bio: 'Rowdy Social — photos + short posts.', color: '#f97316', isPrivate: false },
       following: [], posts: [
-        { id: 'sample_a1', mode: 'adult', author: 'Rowdy Team (sample)', text: 'Welcome to Rowdy Social: photo posts like Instagram, short text posts like X, one feed. #rowdy #trucks', photo: svgArt('Rowdy Social', 'Photos + short posts', '#f97316', '#dc2626'), tags: ['#rowdy', '#trucks'], likes: [], comments: [], createdAt: now - 3600e3, sample: true },
+        { id: 'sample_a1', mode: 'adult', author: 'Rowdy Team (sample)', text: 'Welcome to Rowdy Social: photo posts like Instagram, short text posts like X, one feed. #rowdy #trucks', photo: svgArt('Rowdy Social', 'Welcome', '#f97316', '#dc2626'), tags: ['#rowdy', '#trucks'], likes: [], comments: [], createdAt: now - 3600e3, sample: true },
         { id: 'sample_a2', mode: 'adult', author: 'Rowdy Team (sample)', text: 'Text-only posts work too. 500 characters, hashtags, likes and comments. What are you building today? #buildinpublic', photo: null, tags: ['#buildinpublic'], likes: [], comments: [], createdAt: now - 7200e3, sample: true },
         { id: 'sample_a3', mode: 'adult', author: 'Rowdy Team (sample)', text: 'Reels are vertical video. Open Reels, or add your own video file in Create. #reels', photo: svgArt('Reels', 'Vertical video', '#7c3aed', '#db2777'), tags: ['#reels'], likes: [], comments: [], createdAt: now - 10800e3, sample: true }
       ],
@@ -103,27 +103,41 @@
   ];
   function chrome() {
     var here = location.pathname.split('/').pop() || 'index.html';
-    var nav = PAGES.map(function (p) {
+    /* Rowdy Social logo is Home — no duplicate Home link in the sidebar.
+       The mobile bottom bar keeps just the ⌂ home icon (PAGES[0]). */
+    var nav = PAGES.slice(1).map(function (p) {
       return '<a class="navlink' + (p[0] === here ? ' active' : '') + '" href="' + p[0] + '">' +
         '<span class="navicon">' + p[2] + '</span>' + p[1] + '</a>';
     }).join('');
     var side = document.getElementById('sidebar');
     if (side) side.innerHTML =
-      '<a class="logo" href="index.html"><span class="logobadge">R</span> Rowdy Social</a>' +
-      '<div class="modebox"><div class="modelabel">Mode</div>' +
+      '<a class="logo" href="index.html" aria-label="Rowdy Social — home" title="Rowdy Social — home"><span class="logobadge">R</span> Rowdy Social</a>' +
+      '<div class="modebox" role="group" aria-label="Mode">' +
       '<button id="modeAdult" class="modebtn' + (db.mode === 'adult' ? ' on' : '') + '">Adult</button>' +
-      '<button id="modeKids" class="modebtn kids' + (db.mode === 'kids' ? ' on' : '') + '">Kids Safe</button>' +
-      '<p class="modehint">' + (db.mode === 'kids'
-        ? 'Kids Safe: private, no stranger messages, parent controls on.'
-        : 'Adult mode. Kids Safe is separate — switch above.') + '</p></div>' +
+      '<button id="modeKids" class="modebtn kids' + (db.mode === 'kids' ? ' on' : '') + '">Kids Safe</button></div>' +
       '<nav>' + nav + '</nav>' +
       '<div class="sideprofile">' + avatar(me().profile.name, me().profile.color, 38) +
       '<div><strong>' + esc(me().profile.name) + '</strong><br><small>' + esc(me().profile.handle) +
       (me().profile.isPrivate ? ' · Private' : '') + '</small></div></div>';
+    var layout = document.querySelector('.layout');
+    if (layout && !document.getElementById('rightrail')) {
+      var rail = document.createElement('aside'); rail.id = 'rightrail';
+      rail.innerHTML = '<div class="railprofile">' + avatar(me().profile.name, me().profile.color, 44) +
+        '<div><strong>' + esc(me().profile.handle.replace('@','')) + '</strong><br><small>' + esc(me().profile.name) + '</small></div>' +
+        '<a href="profile.html">Profile</a></div>' +
+        '<div class="railhead"><span>Suggested for you</span><a href="explore.html">See all</a></div>' +
+        '<div class="railrow">' + avatar('Rowdy Team', '#64748b', 44) +
+        '<div><strong>rowdyteam</strong><br><small>Sample · not a real user</small></div><a href="explore.html">Explore</a></div>' +
+        '<p class="railnote">' + (db.mode === 'kids'
+          ? 'Kids Safe: private, parent-approved contacts only, no stranger messages.'
+          : 'Share photos, stories and short posts.') +
+        '<br><br>About · Kids + Parents · Contact<br>© Rowdy Social by Jayden Imel</p>';
+      layout.appendChild(rail);
+    }
     var bottom = document.getElementById('bottomnav');
-    if (bottom) bottom.innerHTML = PAGES.slice(0, 5).map(function (p) {
-      return '<a class="' + (p[0] === here ? 'active' : '') + '" href="' + p[0] + '">' + p[2] +
-        '<small>' + p[1] + '</small></a>';
+    if (bottom) bottom.innerHTML = [PAGES[0], PAGES[1], PAGES[3], PAGES[2], PAGES[5]].map(function (p) {
+      return '<a class="' + (p[0] === here ? 'active' : '') + '" href="' + p[0] +
+        '" aria-label="' + p[1] + '"><span>' + p[2] + '</span></a>';
     }).join('');
     var ma = document.getElementById('modeAdult'), mk = document.getElementById('modeKids');
     if (mk) mk.onclick = function () { setMode('kids'); };
@@ -157,7 +171,7 @@
     var comments = p.comments.map(function (c) {
       return '<div class="comment"><strong>' + esc(c.author) + '</strong> ' + esc(c.text) + '</div>';
     }).join('');
-    return '<article class="card post" data-id="' + p.id + '">' +
+    return '<article class="post" data-id="' + p.id + '">' +
       '<header>' + avatar(p.author, p.sample ? '#64748b' : me().profile.color) +
       '<div class="who"><strong>' + esc(p.author) + '</strong>' +
       (p.sample ? ' <span class="samplebadge">SAMPLE</span>' : '') +
@@ -167,7 +181,7 @@
           (following ? 'Following' : 'Follow') + '</button>' : '') +
       '</header>' +
       (p.photo ? '<img class="postphoto" alt="Post photo" src="' + p.photo + '">' : '') +
-      '<p class="posttext">' + esc(p.text) + '</p>' +
+      '<div class="postbody"><p class="posttext"><strong>' + esc(p.author.replace(' (sample)','')) + '</strong> ' + esc(p.text) + '</p>' +
       '<div class="actions">' +
       '<button class="act likebtn' + (liked ? ' liked' : '') + '">♥ <span>' + p.likes.length + '</span></button>' +
       '<button class="act commentfocus">💬 <span>' + p.comments.length + '</span></button>' +
@@ -177,7 +191,7 @@
       '</div><div class="comments">' + comments + '</div>' +
       '<form class="commentform"><input maxlength="' + C.MAX_COMMENT_CHARS +
       '" placeholder="Add a kind comment…" aria-label="Add a comment">' +
-      '<button class="btn small">Post</button></form></article>';
+      '<button class="btn small">Post</button></form></div></article>';
   }
   function wirePosts(root) {
     root.querySelectorAll('.post').forEach(function (card) {
@@ -285,11 +299,12 @@
   var main = document.getElementById('main');
 
   function composerHTML() {
-    return '<section class="card composer"><h2>Create post</h2>' +
-      '<form id="composer"><textarea id="postText" maxlength="' + C.MAX_POST_CHARS +
-      '" rows="3" placeholder="' + (db.mode === 'kids'
+    return '<section class="composer"><form id="composer"><div class="composerhead">' +
+      avatar(me().profile.name, me().profile.color, 36) +
+      '<textarea id="postText" maxlength="' + C.MAX_POST_CHARS +
+      '" rows="1" placeholder="' + (db.mode === 'kids'
         ? 'Share something kind… (no links, no personal info)'
-        : 'What is happening? Add #hashtags…') + '"></textarea>' +
+        : 'What is happening? Add #hashtags…') + '"></textarea></div>' +
       '<div class="composerrow"><label class="btn ghost small">📷 Photo<input type="file" id="postPhoto" accept="image/*" hidden></label>' +
       '<span id="photoName" class="hint"></span><span class="hint" id="charCount">0/' + C.MAX_POST_CHARS + '</span>' +
       '<button class="btn">Post</button></div><img id="photoPreview" class="preview" alt="" hidden></form></section>';
@@ -322,10 +337,6 @@
     var q = (document.getElementById('feedSearch') || {}).value || '';
     var posts = C.feedForMode(me().posts, db.mode, q);
     main.innerHTML = '<div id="screentime" class="banner" style="display:none"></div>' +
-      '<h1>' + (db.mode === 'kids' ? 'Kids Safe feed' : 'Home feed') + '</h1>' +
-      '<p class="sub">' + (db.mode === 'kids'
-        ? 'Private + parent controlled. No stranger messages. Sample posts are labelled.'
-        : 'Photos + short text posts in one feed. Sample posts are labelled — your posts are real, on this device.') + '</p>' +
       storiesRow() + composerHTML() +
       '<input id="feedSearch" class="search" placeholder="Search posts, people, #hashtags…" value="' + esc(q) + '">' +
       (posts.length ? posts.map(postCard).join('')

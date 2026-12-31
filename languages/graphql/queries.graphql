@@ -1,0 +1,3 @@
+query Feed($mode: Mode!) { feed(mode: $mode) { id text tags likeCount repostCount
+  author { handle } comments { text author { handle } } } }
+mutation Post($mode: Mode!, $text: String!) { createPost(mode: $mode, text: $text) { id text tags } }

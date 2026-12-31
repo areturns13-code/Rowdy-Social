@@ -166,8 +166,12 @@ export default function App() {
   return (
     <SafeAreaView style={s.root}>
       <View style={s.header}>
-        <View style={s.logoBadge}><Text style={s.logoText}>R</Text></View>
-        <Text style={s.logo}>Rowdy Social</Text>
+        {/* Rowdy Social logo is Home — tap it to go home. */}
+        <TouchableOpacity style={s.logoTap} accessibilityRole="button"
+          accessibilityLabel="Rowdy Social — home" onPress={() => setTab('home')}>
+          <View style={s.logoBadge}><Text style={s.logoText}>R</Text></View>
+          <Text style={s.logo}>Rowdy Social</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={[s.modeBtn, db.mode === 'adult' && s.modeOn]} onPress={() => setMode('adult')}>
           <Text style={s.modeText}>Adult</Text></TouchableOpacity>
         <TouchableOpacity style={[s.modeBtn, db.mode === 'kids' && s.kidsOn]} onPress={() => setMode('kids')}>
@@ -176,10 +180,6 @@ export default function App() {
 
       {tab === 'home' && (
         <ScrollView contentContainerStyle={s.page}>
-          <Text style={s.h1}>{db.mode === 'kids' ? 'Kids Safe feed' : 'Home feed'}</Text>
-          <Text style={s.muted}>{db.mode === 'kids'
-            ? 'Private + parent controlled. No stranger messages.'
-            : 'Photos + short text posts. Sample posts are labelled.'}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 12 }}>
             <TouchableOpacity style={s.story} onPress={addStory}>
               <View style={[s.ring, { backgroundColor: '#1f1f2a' }]}><Text style={s.ringText}>＋</Text></View>
@@ -273,11 +273,13 @@ export default function App() {
       )}
 
       <View style={s.bottomNav}>
-        {[['home', '⌂', 'Home'], ['reels', '▶', 'Reels'], ['create', '＋', 'Create'],
+        {/* Home is the Rowdy Social logo above; bottom bar keeps only the ⌂ icon, no "Home" word. */}
+        {[['home', '⌂', ''], ['reels', '▶', 'Reels'], ['create', '＋', 'Create'],
           ['messages', '✉', 'Messages'], ['profile', '◉', 'Profile']].map(([key, icon, label]) => (
-          <TouchableOpacity key={key} style={s.navItem} onPress={() => setTab(key)}>
+          <TouchableOpacity key={key} style={s.navItem} onPress={() => setTab(key)}
+            accessibilityRole="button" accessibilityLabel={label || 'Home'}>
             <Text style={[s.navIcon, tab === key && s.navOn]}>{icon}</Text>
-            <Text style={[s.navLabel, tab === key && s.navOn]}>{label}</Text>
+            {!!label && <Text style={[s.navLabel, tab === key && s.navOn]}>{label}</Text>}
           </TouchableOpacity>
         ))}
       </View>
@@ -290,7 +292,8 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 14 },
   logoBadge: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#f97316', alignItems: 'center', justifyContent: 'center' },
   logoText: { color: '#fff', fontWeight: '900', fontSize: 21 },
-  logo: { color: '#fff7ed', fontWeight: '900', fontSize: 20, flex: 1 },
+  logoTap: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  logo: { color: '#fff7ed', fontWeight: '900', fontSize: 20 },
   modeBtn: { borderWidth: 1, borderColor: '#2b2b38', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
   modeOn: { backgroundColor: '#dc2626', borderColor: '#dc2626' },
   kidsOn: { backgroundColor: '#16a34a', borderColor: '#16a34a' },

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,6 +109,19 @@ test('expo app present with modes/feed/stories/reels/messages', () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
   assert.equal(cfg.expo.name, 'Rowdy Social');
 });
+test('Rowdy Social logo is home, no duplicate Home nav word', () => {
+  const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  // logo links home on every page (chrome), sidebar nav skips Home (PAGES.slice(1)),
+  // mobile bottom bar keeps only the ⌂ icon via PAGES[0]
+  assert.ok(web.includes('<a class="logo" href="index.html" aria-label="Rowdy Social — home"'));
+  assert.ok(web.includes('PAGES.slice(1).map'));
+  assert.ok(web.includes('[PAGES[0], PAGES[1], PAGES[3], PAGES[2], PAGES[5]]'));
+  assert.ok(!web.includes('Home feed'));
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  assert.ok(app.includes("accessibilityLabel=\"Rowdy Social — home\" onPress={() => setTab('home')}"));
+  assert.ok(app.includes("['home', '⌂', '']")); // bottom home icon kept, "Home" word removed
+  assert.ok(!app.includes("['home', '⌂', 'Home']"));
+});
 test('no fake followers/users claims', () => {
   const all = ['website/js/app.js', 'App.js', 'website/about.html']
     .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n').toLowerCase();
@@ -167,4 +181,29 @@ try {
 } finally {
   server.close();
 }
+
+
+// --- languages: Instagram/X stack modules ---
+test('language modules exist (Python/Django, Scala/Java, C++, PHP/Hack, Kotlin, Swift, TS/React, GraphQL)', () => {
+  const langFiles = [
+   'languages/python-django/rowdy_feed/logic.py','languages/python-django/rowdy_feed/models.py',
+   'languages/python-django/rowdy_feed/views.py','languages/python-django/settings.py',
+   'languages/scala-java/TimelineService.scala','languages/scala-java/FeedRanker.java',
+   'languages/cpp/ranking.cpp','languages/php-hack/FeedService.php','languages/php-hack/feed.hack',
+   'languages/kotlin/FeedViewModel.kt','languages/swift/FeedViewModel.swift',
+   'languages/typescript-react/src/Feed.tsx','languages/typescript-react/src/api.ts',
+   'languages/graphql/schema.graphql','languages/graphql/resolvers.ts','docs/LANGUAGES.md'];
+  for (const f of langFiles) assert.ok(fs.existsSync(path.join(root,f)), 'missing '+f);
+});
+test('python-django logic runs', () => {
+  execFileSync('python3',[path.join(root,'languages/python-django/test_logic.py')],{stdio:'pipe'});
+});
+test('cpp ranking compiles and runs', () => {
+  execFileSync('g++',['-std=c++17',path.join(root,'languages/cpp/ranking.cpp'),'-o','/tmp/rowdy-ranking'],{stdio:'pipe'});
+  assert.match(execFileSync('/tmp/rowdy-ranking',{encoding:'utf8'}),/cpp ranking OK/);
+});
+test('graphql schema has feed + kids-safe mutations', () => {
+  const schema = fs.readFileSync(path.join(root,'languages/graphql/schema.graphql'),'utf8');
+  assert.match(schema,/type Mutation/); assert.match(schema,/sendMessage/);
+});
 console.log(`\n${passed} tests passed`);

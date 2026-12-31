@@ -67,6 +67,9 @@ website/             Multi-page website (9 HTML pages, css/, js/)
 backend/server.js    Node API, Kids Safe rules enforced server-side
 tests/test.mjs       Tests
 docs/SAFETY.md       Kids safety + parental controls + launch requirements
+languages/           Instagram/X stack: Python/Django, Scala/Java, C++,
+                     PHP/Hack, Kotlin, Swift, TypeScript/React, GraphQL
+                     (see docs/LANGUAGES.md for what is live vs source)
 ```
 
 Contact: palmyflask@outlook.com · WhatsApp +1 (341) 204-3164
