@@ -8,6 +8,7 @@ import {
   SafeAreaView, Alert, FlatList, Dimensions, Linking, Animated,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import core from './shared/core.js';
 
 const C = core;
@@ -45,37 +46,16 @@ function freshDb() {
 }
 
 
-/* Original animated park-fountain night scene (generic silhouettes). */
+/* Ji-supplied animated background video (login + signup):
+   assets/login-bg.mp4, muted autoplay loop. */
 function ParkScene() {
-  const glow = useRef(new Animated.Value(0)).current;
-  const drift = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const a = Animated.loop(Animated.sequence([
-      Animated.timing(glow, { toValue: 1, duration: 1600, useNativeDriver: true }),
-      Animated.timing(glow, { toValue: 0, duration: 1600, useNativeDriver: true })]));
-    const b = Animated.loop(Animated.sequence([
-      Animated.timing(drift, { toValue: 1, duration: 4200, useNativeDriver: true }),
-      Animated.timing(drift, { toValue: 0, duration: 4200, useNativeDriver: true })]));
-    a.start(); b.start(); return () => { a.stop(); b.stop(); };
-  }, [glow, drift]);
-  const firefly = (left, top, delay) => (
-    <Animated.View key={left + top} style={[s.parkFirefly, { left, top,
-      opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [.35, 1] }),
-      transform: [{ translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [-8, 18] }) },
-        { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [delay, -22 - delay] }) }] }]} />);
+  const player = useVideoPlayer(require('./assets/login-bg.mp4'), (p) => {
+    p.loop = true; p.muted = true; p.play();
+  });
   return (<View pointerEvents="none" style={s.parkScene}>
-    <View style={s.parkMoon} /><View style={[s.parkTree, s.parkTreeL]} /><View style={[s.parkTree, s.parkTreeR]} />
-    <View style={[s.parkLamp, s.parkLampL]}><Animated.View style={[s.parkLampGlow,
-      { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [.72, 1] }) }]} /></View>
-    <View style={[s.parkLamp, s.parkLampR]}><Animated.View style={[s.parkLampGlow,
-      { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [1, .72] }) }]} /></View>
-    <View style={s.parkFountain}><Animated.View style={[s.parkJet,
-      { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [.5, 1] }),
-        transform: [{ scaleY: glow.interpolate({ inputRange: [0, 1], outputRange: [.88, 1.06] }) }] }]} />
-      <View style={s.parkBasin} /></View>
-    <View style={s.parkOwl}><View style={s.parkEye} /><View style={[s.parkEye, { left: 20 }]} /></View>
-    <View style={s.parkCat}><View style={s.parkCatHead} /></View>
-    {firefly('18%', '58%', 0)}{firefly('72%', '62%', 8)}{firefly('34%', '78%', 4)}{firefly('84%', '80%', 12)}
+    <VideoView player={player} style={s.authBgVideo} contentFit="cover"
+      nativeControls={false} />
+    <View style={s.authBgShade} />
   </View>);
 }
 
@@ -1105,6 +1085,8 @@ const s = StyleSheet.create({
   loginRegister: { color: 'rgba(255,255,255,0.85)', fontSize: 14.5, textAlign: 'center', marginTop: 18 },
   loginRegisterLink: { color: '#93c5fd', fontWeight: '900' },
   parkScene: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
+  authBgVideo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  authBgShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(2,6,23,0.28)' },
   parkMoon: { position: 'absolute', right: 34, top: 42, width: 54, height: 54, borderRadius: 27, backgroundColor: '#fef9c3' },
   parkTree: { position: 'absolute', bottom: 90, width: 130, height: 330, borderRadius: 70, backgroundColor: 'rgba(20,83,45,0.82)' },
   parkTreeL: { left: -58 }, parkTreeR: { right: -58 },

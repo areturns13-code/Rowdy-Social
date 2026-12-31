@@ -1162,20 +1162,14 @@
             });
         });
     }
-    /* Original animated park-fountain night scene for login/signup.
-       Generic silhouettes only (owl/cat/birds) — no licensed characters. */
+    /* Ji-supplied animated background video for login/signup:
+       assets/login-bg.mp4, muted autoplay loop, poster fallback. */
     function parkScene() {
-        return '<div class="parkscene" aria-hidden="true">' +
-            '<span class="parkmoon"></span><span class="parkstars"></span>' +
-            '<span class="parktree left"></span><span class="parktree right"></span>' +
-            '<span class="parkowl"><i></i></span><span class="parkbirds"><i></i><i></i><i></i></span>' +
-            '<span class="parklamp left"><i></i></span><span class="parklamp right"><i></i></span>' +
-            '<span class="parkhedge left"></span><span class="parkhedge right"></span>' +
-            '<span class="parkfountain"><i class="jet center"></i><i class="jet left"></i><i class="jet right"></i>' +
-            '<i class="drop d1"></i><i class="drop d2"></i><i class="drop d3"></i><i class="drop d4"></i>' +
-            '<i class="basin"></i><i class="ripple r1"></i><i class="ripple r2"></i></span>' +
-            '<span class="parkcat"><i></i></span><span class="parkpath"></span>' +
-            '<span class="fireflies"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>';
+        return '<div class="authbgvideo" aria-hidden="true">' +
+            '<video autoplay muted loop playsinline preload="auto" tabindex="-1" ' +
+            'poster="assets/login-bg-poster.jpg">' +
+            '<source src="assets/login-bg.mp4" type="video/mp4"></video>' +
+            '<span class="authbgshade"></span></div>';
     }
     function renderLogin() {
         var backend = apiUrl();
