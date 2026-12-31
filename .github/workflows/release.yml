@@ -45,7 +45,7 @@ jobs:
         run: npx expo prebuild --platform android --no-install
       - name: Build installable APK (debug-signed, unsigned for Play Store)
         working-directory: android
-        run: sed -i 's/1.9.24/1.9.25/g' build.gradle && ./gradlew assembleDebug --no-daemon
+        run: grep -rl '1.9.24' . ../node_modules/react-native/gradle ../node_modules/expo-modules-core/android ../node_modules/expo/android 2>/dev/null | xargs -r sed -i 's/1.9.24/1.9.25/g'; grep -rn '1.9.2' build.gradle gradle.properties ../node_modules/react-native/gradle/libs.versions.toml 2>/dev/null; ./gradlew assembleDebug --no-daemon
       - name: Name the APK
         run: |
           mkdir -p dist
