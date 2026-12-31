@@ -1,0 +1,34 @@
+name: Extract zip
+on:
+  push:
+    paths:
+      - '.github/workflows/extract.yml'
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract rowdy-social.zip to root
+        run: |
+          set -e
+          rm -rf /tmp/extracted
+          mkdir -p /tmp/extracted
+          unzip -o rowdy-social.zip -d /tmp/extracted
+          count=$(find /tmp/extracted -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$count" = "1" ] && [ -d "$(find /tmp/extracted -mindepth 1 -maxdepth 1)" ] && [ ! -f /tmp/extracted/index.html ]; then
+            dir=$(find /tmp/extracted -mindepth 1 -maxdepth 1)
+            cp -a "$dir"/. .
+          else
+            cp -a /tmp/extracted/. .
+          fi
+          rm -f rowdy-social.zip
+          rm -rf .github/workflows/extract.yml
+          rmdir .github/workflows 2>/dev/null || true
+          rmdir .github 2>/dev/null || true
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Extract rowdy-social.zip to root and remove temp files'
+          git push
