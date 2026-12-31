@@ -21,19 +21,35 @@ Not affiliated with Instagram, Meta, or X. No copied branding or assets.
 - Sample posts/stories/reels are labelled **SAMPLE**. They are not real
   users. There are no fake followers.
 - Website + app save your posts/profile/messages **on the device**
-  (localStorage / AsyncStorage). Messages are not sent to real people yet.
+  (localStorage / AsyncStorage) and sync live when a backend is connected.
+- **Real-time:** both backends run a zero-dependency WebSocket server
+  (`/ws?mode=adult|kids&handle=@you`). Connected website/app clients get
+  live posts, likes, reposts, comments, stories, reels, messages,
+  typing indicators and online presence — no refresh. Events are
+  mode-scoped on the server: Kids Safe clients never receive Adult
+  events, messages go only to sender + recipient, and Kids Safe DM /
+  word rules are enforced on WebSocket actions too.
 - Two real zero-dependency backends with the same routes + Kids Safe
   rules enforced server-side: Node `backend/server.js` and Python
   `backend-python/server.py`. Connect either on the website Languages
-  page. Both use an in-memory store for now.
-- A public launch still needs: real accounts/sign-in, a database, hosted
-  photo/video uploads, age checks, parent accounts, and human moderation.
+  page or in the app Profile. Both use an in-memory store for now, so
+  real-time works between people connected to the same running backend;
+  it is not a hosted public service yet.
+- **Login: email, Google, GitHub** (website Login page + app Profile).
+  Email accounts work now — on the connected backend (scrypt-hashed
+  passwords, session tokens) or device-local with no backend.
+  Google/GitHub are real OAuth flows on the backend, **setup-needed**
+  until Ji adds his OAuth app client ID/secret to the backend env.
+  See `docs/AUTH.md`.
+- A public launch still needs: a database (backend accounts are
+  in-memory), hosted photo/video uploads, age checks, and human
+  moderation.
   Do not launch Kids mode publicly without those. See `docs/SAFETY.md`.
 
 ## Run it
 
-Website (10 pages: Home, Explore, Reels, Create, Messages, Profile,
-Kids + Parents, About, Contact, Languages) — written in **TypeScript**
+Website (11 pages: Home, Explore, Reels, Create, Messages, Profile,
+Login, Kids + Parents, About, Contact, Languages) — written in **TypeScript**
 (`website/ts/`), compiled to `website/js/`:
 
 ```bash
@@ -58,7 +74,7 @@ npm start              # scan the QR code with Expo Go
 Tests:
 
 ```bash
-npm test               # core rules + backend HTTP + file checks
+npm test               # core + backend HTTP + real-time WebSocket (Node + Python)
 ```
 
 ## Structure
@@ -68,12 +84,14 @@ index.html           Root redirect into website/ (GitHub Pages opens the app, no
 App.js               Expo app (feed, stories, reels, create, messages, profile)
 app.json, eas.json   Expo / EAS config
 website/ts/          Website TypeScript source (core.ts rules + app.ts UI)
-website/             Multi-page website (10 HTML pages, css/, js/ compiled)
+website/             Multi-page website (11 HTML pages, css/, js/ compiled)
 shared/core.js       Compiled core rules, used by app + Node backend + tests
 backend/server.js    Node API, Kids Safe rules enforced server-side
 backend-python/      Python API, same routes + rules (connect on Languages page)
 tests/test.mjs       Tests
 docs/SAFETY.md       Kids safety + parental controls + launch requirements
+docs/AUTH.md         Email + Google + GitHub login, OAuth setup steps
+.env.example         Backend env names for OAuth (no real secrets)
 languages/           Instagram/X stack: Python/Django, Scala/Java, C++,
                      PHP/Hack, Kotlin, Swift, TypeScript/React, GraphQL
                      (see docs/LANGUAGES.md for what is live vs source)

@@ -2,10 +2,10 @@
    Kids Safe + Adult modes, feed, stories, reels, create, profile, messages.
    Data saves on the device (AsyncStorage). Sample posts are labelled SAMPLE
    and are not real users. Real accounts need the backend connected. */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, Alert, FlatList, Dimensions,
+  SafeAreaView, Alert, FlatList, Dimensions, Linking,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import core from './shared/core.js';
@@ -53,10 +53,23 @@ export default function App() {
   const [msgTo, setMsgTo] = useState('');
   const [msgText, setMsgText] = useState('');
   const [feedTab, setFeedTab] = useState('foryou');
+  const [apiUrl, setApiUrl] = useState('');
+  const [apiDraft, setApiDraft] = useState('');
+  const [liveOn, setLiveOn] = useState(false);
+  const [online, setOnline] = useState([]);
+  const [typingFrom, setTypingFrom] = useState('');
+  const socketRef = useRef(null);
+  const dbRef = useRef(db); dbRef.current = db;
   const [profileTab, setProfileTab] = useState('posts');
+  const [session, setSession] = useState(null);
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
 
   useEffect(() => {
     AsyncStorage.getItem(KEY).then((raw) => { if (raw) setDb(JSON.parse(raw)); }).catch(() => {});
+    AsyncStorage.getItem('rowdyApiUrl').then((u) => { if (u) { setApiUrl(u); setApiDraft(u); } }).catch(() => {});
+    AsyncStorage.getItem('rowdySession.v1').then((raw) => { if (raw) setSession(JSON.parse(raw)); }).catch(() => {});
   }, []);
   function update(next) {
     setDb(next);
@@ -76,6 +89,192 @@ export default function App() {
     fn(next, next[next.mode]);
     update(next);
   }
+
+  /* ---------- real-time (WebSocket to Node/Python backend) ----------
+     Live posts/likes/comments/stories/messages/typing/presence.
+     Server scopes by mode: Kids Safe never receives Adult events. */
+  function syncAction(path, body) {
+    if (!apiUrl) return;
+    fetch(apiUrl.replace(/\/$/, '') + path, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+  }
+  function sendRealtime(obj) {
+    const ws = socketRef.current;
+    if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; }
+    return false;
+  }
+  function applyRealtime(m) {
+    const cur = dbRef.current;
+    if (!m || (m.mode && m.mode !== cur.mode)) return;
+    if (m.type === 'hello' || m.type === 'presence') { setOnline(m.online || []); return; }
+    if (m.type === 'typing') { setTypingFrom(m.typing ? m.from : ''); return; }
+    const next = JSON.parse(JSON.stringify(cur));
+    const mm = next[next.mode];
+    let changed = false;
+    if (m.type === 'post.created' && m.post && !mm.posts.some((x) => x.id === m.post.id)) {
+      mm.posts.unshift({ ...m.post, reposts: m.post.reposts || [], sample: false }); changed = true;
+    } else if (m.type === 'post.like' || m.type === 'post.repost') {
+      const post = mm.posts.find((x) => x.id === m.postId);
+      if (post) {
+        const arr = m.type === 'post.like' ? post.likes : (post.reposts = post.reposts || []);
+        const on = m.type === 'post.like' ? m.liked : m.reposted;
+        const i = arr.indexOf(m.handle);
+        if (on && i === -1) arr.push(m.handle);
+        if (!on && i !== -1) arr.splice(i, 1);
+        changed = true;
+      }
+    } else if (m.type === 'post.comment') {
+      const post = mm.posts.find((x) => x.id === m.postId);
+      if (post && !post.comments.some((c) => c.id === m.comment.id)) {
+        post.comments.push(m.comment); changed = true;
+      }
+    } else if (m.type === 'story.created' && m.story &&
+               !mm.stories.some((x) => x.id === m.story.id)) {
+      mm.stories.unshift({ id: m.story.id, author: m.story.author, text: m.story.text,
+        color: '#f97316', createdAt: m.story.createdAt, sample: false }); changed = true;
+    } else if (m.type === 'message.created' && m.message) {
+      const msg = m.message;
+      const mine = String(msg.from).toLowerCase() === mm.profile.handle.toLowerCase();
+      const other = mine ? msg.to : msg.from;
+      let t = mm.threads.find((x) => x.to.toLowerCase() === String(other).toLowerCase());
+      if (!t) { t = { id: C.makeId('thread'), to: other, messages: [] }; mm.threads.unshift(t); }
+      if (!t.messages.some((x) => x.id === msg.id)) {
+        t.messages.push({ id: msg.id, from: mine ? 'me' : msg.from, text: msg.text, createdAt: msg.createdAt });
+        changed = true;
+      }
+    }
+    if (changed) update(next);
+  }
+  useEffect(() => {
+    if (!apiUrl) { setLiveOn(false); setOnline([]); return undefined; }
+    let closed = false; let retry;
+    const connect = () => {
+      const wsUrl = apiUrl.replace(/\/$/, '').replace(/^http/, 'ws') +
+        '/ws?mode=' + db.mode + '&handle=' + encodeURIComponent(db[db.mode].profile.handle);
+      const ws = new WebSocket(wsUrl);
+      socketRef.current = ws;
+      ws.onopen = () => setLiveOn(true);
+      ws.onmessage = (e) => { try { applyRealtime(JSON.parse(e.data)); } catch (err) {} };
+      ws.onclose = () => { setLiveOn(false); if (!closed) retry = setTimeout(connect, 3000); };
+      ws.onerror = () => { try { ws.close(); } catch (err) {} };
+    };
+    connect();
+    return () => { closed = true; clearTimeout(retry);
+      if (socketRef.current) socketRef.current.close(); };
+    // reconnect when backend or mode changes
+  }, [apiUrl, db.mode]);
+  function connectBackend() {
+    const url = apiDraft.trim().replace(/\/$/, '');
+    if (!url) { setApiUrl(''); AsyncStorage.removeItem('rowdyApiUrl').catch(() => {}); return; }
+    fetch(url + '/health').then((r) => r.json()).then((j) => {
+      if (j.app !== 'rowdy-social') { Alert.alert('Backend', 'That server is not Rowdy Social.'); return; }
+      setApiUrl(url);
+      AsyncStorage.setItem('rowdyApiUrl', url).catch(() => {});
+      Alert.alert('Live', 'Real-time connected to ' + (j.backend || 'node') + ' backend.');
+    }).catch(() => Alert.alert('Backend', 'Could not reach ' + url + ' — is it running?'));
+  }
+
+
+  /* ---------- accounts: email + Google + GitHub ----------
+     Backend connected -> account on the Node/Python backend (hashed
+     password, session token). No backend -> device-local email account
+     in AsyncStorage (salted iterated hash, never plain password).
+     Google/GitHub are real OAuth on the backend, setup-needed until
+     Ji adds his OAuth client ID/secret to the backend env (docs/AUTH.md).
+     Kids Safe uses the adult/parent account. */
+  function localHash(password, salt) {
+    let h = 2166136261; const text = salt + ':' + password;
+    for (let round = 0; round < 10000; round++)
+      for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return 'fnv' + (h >>> 0).toString(16);
+  }
+  function applySession(next) {
+    setSession(next);
+    if (next) AsyncStorage.setItem('rowdySession.v1', JSON.stringify(next)).catch(() => {});
+    else AsyncStorage.removeItem('rowdySession.v1').catch(() => {});
+    if (next) mutate((d) => {
+      d.adult.profile.name = next.user.name;
+      if (next.user.handle) d.adult.profile.handle = next.user.handle;
+    });
+  }
+  async function authRequest(path, body, token) {
+    const res = await fetch(apiUrl.replace(/\/$/, '') + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: body ? JSON.stringify(body) : undefined });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || 'Backend said ' + res.status);
+    return json;
+  }
+  async function emailAuth(register) {
+    const name = authName.trim();
+    const email = authEmail.trim().toLowerCase();
+    if (register && !name) { Alert.alert('Account', 'Add your name.'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) { Alert.alert('Account', 'That email does not look right.'); return; }
+    if (authPassword.length < 8) { Alert.alert('Account', 'Password needs 8+ characters.'); return; }
+    try {
+      if (apiUrl) {
+        const j = await authRequest(register ? '/api/auth/register' : '/api/auth/login',
+          register ? { name, email, password: authPassword } : { email, password: authPassword });
+        applySession({ token: j.token, user: j.user, source: 'backend' });
+        Alert.alert('Signed in', 'Welcome, ' + j.user.name + ' (backend account).');
+        return;
+      }
+      const raw = await AsyncStorage.getItem('rowdyAccounts.v1');
+      const accounts = raw ? JSON.parse(raw) : [];
+      if (register) {
+        if (accounts.some((a) => a.email === email)) {
+          Alert.alert('Account', 'That email already has a device-local account. Sign in instead.'); return;
+        }
+        const salt = Math.random().toString(16).slice(2) + Date.now().toString(16);
+        const handle = '@' + (name.toLowerCase().replace(/[^a-z0-9_]+/g, '') || 'rowdy');
+        accounts.push({ name, email, handle, salt,
+          hash: localHash(authPassword, salt), providers: ['email'], createdAt: Date.now() });
+        await AsyncStorage.setItem('rowdyAccounts.v1', JSON.stringify(accounts));
+        applySession({ token: 'local-' + salt, source: 'device',
+          user: { id: 'local_' + email, name, email, handle, providers: ['email'] } });
+        Alert.alert('Account created', 'Device-local account. Connect a backend for backend accounts + Google/GitHub.');
+      } else {
+        const account = accounts.find((a) => a.email === email);
+        if (!account) { Alert.alert('Account', 'No device-local account for that email. Create one first.'); return; }
+        if (localHash(authPassword, account.salt) !== account.hash) {
+          Alert.alert('Account', 'Email or password is wrong.'); return;
+        }
+        applySession({ token: 'local-' + account.salt, source: 'device',
+          user: { id: 'local_' + email, name: account.name, email,
+            handle: account.handle, providers: account.providers } });
+        Alert.alert('Signed in', 'Welcome back, ' + account.name + '!');
+      }
+    } catch (e) { Alert.alert('Account', e.message); }
+  }
+  async function oauth(provider) {
+    const label = provider === 'google' ? 'Google' : 'GitHub';
+    if (!apiUrl) {
+      Alert.alert(label + ' sign-in', 'Setup-needed: connect the Node/Python backend below, ' +
+        'then add your ' + label + ' OAuth client ID/secret to its env (docs/AUTH.md). ' +
+        'Email sign-in works now.');
+      return;
+    }
+    try {
+      const j = await authRequest('/api/auth/providers');
+      const info = j.providers[provider];
+      if (!info || info.setupNeeded) {
+        Alert.alert(label + ' sign-in', 'Setup-needed on your backend: set ' +
+          (info ? info.env.join(' + ') : 'the OAuth env vars') + ' and use callback ' +
+          apiUrl + (info ? info.callbackPath : '') + ' in your ' + label + ' OAuth app.');
+        return;
+      }
+      Linking.openURL(apiUrl.replace(/\/$/, '') + '/api/auth/' + provider);
+    } catch (e) { Alert.alert(label + ' sign-in', e.message); }
+  }
+  function signOut() {
+    if (session && session.source === 'backend' && apiUrl)
+      authRequest('/api/auth/logout', {}, session.token).catch(() => {});
+    applySession(null);
+    Alert.alert('Signed out', 'You are signed out on this device.');
+  }
+
   function setMode(nextMode) {
     if (nextMode === db.mode) return;
     if (db.mode === 'kids' && nextMode === 'adult' && db.parental.pinHash) {
@@ -91,14 +290,17 @@ export default function App() {
     const r = C.newPost(db.mode, me.profile.name, draft, null);
     if (!r.ok) { Alert.alert('Cannot post', r.reason); return; }
     mutate((d, m) => { m.posts.unshift(r.post); });
+    syncAction('/api/posts', { id: r.post.id, mode: db.mode, author: me.profile.name, text: r.post.text });
     setDraft(''); setTab('home');
   }
   function addStory() {
     Alert.prompt('Your story', 'Story text', (text) => {
       if (!text) return;
       if (db.mode === 'kids' && C.containsBlocked(text).length) { Alert.alert('Kids Safe', 'Some words are blocked.'); return; }
-      mutate((d, m) => m.stories.unshift({ id: C.makeId('story'), author: m.profile.name,
-        text: C.cleanText(text, C.MAX_STORY_CHARS), color: m.profile.color, createdAt: Date.now(), sample: false }));
+      const story = { id: C.makeId('story'), author: me.profile.name,
+        text: C.cleanText(text, C.MAX_STORY_CHARS), color: me.profile.color, createdAt: Date.now(), sample: false };
+      mutate((d, m) => m.stories.unshift(story));
+      syncAction('/api/stories', { id: story.id, mode: db.mode, author: story.author, text: story.text });
     });
   }
   function sendMessage() {
@@ -106,13 +308,18 @@ export default function App() {
     if (!gate.ok) { Alert.alert('Messages', gate.reason); return; }
     if (!C.cleanText(msgText)) return;
     if (db.mode === 'kids' && C.containsBlocked(msgText).length) { Alert.alert('Kids Safe', 'Some words are blocked.'); return; }
+    const msgId = C.makeId('msg');
+    const cleanMsg = C.cleanText(msgText, 500);
     mutate((d, m) => {
       let t = m.threads.find((x) => x.to.toLowerCase() === msgTo.toLowerCase());
       if (!t) { t = { id: C.makeId('thread'), to: msgTo, messages: [] }; m.threads.unshift(t); }
-      t.messages.push({ from: 'me', text: C.cleanText(msgText, 500), createdAt: Date.now() });
+      t.messages.push({ id: msgId, from: 'me', text: cleanMsg, createdAt: Date.now() });
     });
+    if (!sendRealtime({ type: 'message.send', id: msgId, to: msgTo, text: cleanMsg }))
+      syncAction('/api/messages', { id: msgId, mode: db.mode, from: me.profile.handle, to: msgTo, text: cleanMsg });
+    sendRealtime({ type: 'typing', to: msgTo, typing: false });
     setMsgText('');
-    Alert.alert('Saved', 'Message saved on this device. Real sending needs accounts + backend.');
+    if (!apiUrl) Alert.alert('Saved', 'Message saved on this device. Connect a backend in Profile for real-time.');
   }
 
   function PostCard({ p }) {
@@ -141,13 +348,13 @@ export default function App() {
           <Text style={s.artSub}>SAMPLE PHOTO</Text></View> : null}
         <Text style={s.postText}>{p.text}</Text>
         <View style={s.row}>
-          <TouchableOpacity onPress={() => mutate((d, m) => {
+          <TouchableOpacity onPress={() => { mutate((d, m) => {
             const target = m.posts.find((x) => x.id === p.id); C.toggleLike(target, m.profile.handle);
-          })}><Text style={[s.act, liked && s.liked]}>♥ {p.likes.length}</Text></TouchableOpacity>
+          }); syncAction('/api/posts/' + p.id + '/like', { handle: me.profile.handle }); }}><Text style={[s.act, liked && s.liked]}>♥ {p.likes.length}</Text></TouchableOpacity>
           <Text style={s.act}>💬 {p.comments.length}</Text>
-          <TouchableOpacity onPress={() => mutate((d, m) => {
+          <TouchableOpacity onPress={() => { mutate((d, m) => {
             const target = m.posts.find((x) => x.id === p.id); C.toggleRepost(target, m.profile.handle);
-          })}><Text style={[s.act, (p.reposts || []).includes(me.profile.handle) && s.liked]}>🔁 {(p.reposts || []).length}</Text></TouchableOpacity>
+          }); syncAction('/api/posts/' + p.id + '/repost', { handle: me.profile.handle }); }}><Text style={[s.act, (p.reposts || []).includes(me.profile.handle) && s.liked]}>🔁 {(p.reposts || []).length}</Text></TouchableOpacity>
         </View>
         {p.comments.map((c) => <Text key={c.id} style={s.comment}><Text style={s.bold}>{c.author}</Text> {c.text}</Text>)}
         <View style={s.row}>
@@ -159,10 +366,12 @@ export default function App() {
             if (!gate.ok) { Alert.alert('Comments', gate.reason); return; }
             const check = C.validateComment(db.mode, commentDraft[p.id] || '');
             if (!check.ok) { Alert.alert('Comment', check.reason); return; }
+            const commentText = commentDraft[p.id];
             mutate((d, m) => {
               const target = m.posts.find((x) => x.id === p.id);
-              C.addComment(target, d.mode, m.profile.name, commentDraft[p.id]);
+              C.addComment(target, d.mode, m.profile.name, commentText);
             });
+            syncAction('/api/posts/' + p.id + '/comments', { author: me.profile.name, text: commentText });
             setCommentDraft({ ...commentDraft, [p.id]: '' });
           }}><Text style={s.smallBtnText}>Post</Text></TouchableOpacity>
         </View>
@@ -184,6 +393,10 @@ export default function App() {
         <TouchableOpacity style={[s.modeBtn, db.mode === 'kids' && s.kidsOn]} onPress={() => setMode('kids')}>
           <Text style={s.modeText}>Kids Safe</Text></TouchableOpacity>
       </View>
+      <Text style={[s.muted, { paddingHorizontal: 16, color: liveOn ? '#4ade80' : '#a8a29e' }]}>
+        {liveOn ? '● Live real-time · ' + online.length + ' online'
+          : apiUrl ? '○ Real-time reconnecting…' : '○ Device-only — connect a backend in Profile for real-time'}
+      </Text>
 
       {tab === 'home' && (
         <ScrollView contentContainerStyle={s.page}>
@@ -250,11 +463,16 @@ export default function App() {
           ) : (
             <View>
               <Text style={s.muted}>{db.mode === 'kids'
-                ? 'Only parent-approved contacts.' : 'Device-only threads until accounts + backend are connected.'}</Text>
+                ? 'Only parent-approved contacts.'
+                : liveOn ? 'Live messages — sent in real time.' : 'Device-only threads until a backend is connected (Profile).'}</Text>
+              {!!online.length && <Text style={[s.muted, { color: '#4ade80' }]}>● Online now: {online.join(', ')}</Text>}
+              {!!typingFrom && <Text style={[s.muted, { color: '#4ade80' }]}>{typingFrom} is typing…</Text>}
               <TextInput style={s.input} placeholder="Message who?" value={msgTo} onChangeText={setMsgTo} />
-              <TextInput style={s.input} placeholder="Write a message…" value={msgText} onChangeText={setMsgText} />
+              <TextInput style={s.input} placeholder="Write a message…" value={msgText}
+                onChangeText={(t) => { setMsgText(t);
+                  if (msgTo.trim()) sendRealtime({ type: 'typing', to: msgTo.trim(), typing: t.length > 0 }); }} />
               <TouchableOpacity style={s.bigBtn} onPress={sendMessage}>
-                <Text style={s.bigBtnText}>Send (this device)</Text></TouchableOpacity>
+                <Text style={s.bigBtnText}>{liveOn ? 'Send live' : 'Send (this device)'}</Text></TouchableOpacity>
               {me.threads.map((t) => (
                 <View key={t.id} style={s.card}><Text style={s.bold}>{t.to}</Text>
                   {t.messages.map((m, i) => <Text key={i} style={s.comment}>{m.text}</Text>)}</View>
@@ -272,8 +490,8 @@ export default function App() {
           <Text style={s.muted}>{me.profile.handle}{me.profile.isPrivate ? ' · 🔒 Private' : ''} · {db.mode === 'kids' ? 'Kids Safe' : 'Adult'}</Text>
           <Text style={s.postText}>{me.profile.bio}</Text>
           <Text style={s.muted}>{me.posts.filter((p) => !p.sample).length} posts · {me.following.length} following</Text>
-          <Text style={[s.muted, { marginTop: 14 }]}>Profile saves on this device. No fake followers —
-            real accounts need the backend connected. Parental controls: Kids + Parents on the website.</Text>
+          <Text style={[s.muted, { marginTop: 14 }]}>Profile saves on this device. No fake followers.
+            Parental controls: Kids + Parents on the website.</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 16 }}>
             {me.stories.map((st) => (
               <TouchableOpacity key={st.id} style={s.story} onPress={() => setStory(st)}>
@@ -316,6 +534,54 @@ export default function App() {
               {me.posts.filter((p) => !p.sample).map((p) => <PostCard key={p.id} p={p} />)}
             </View>
           )}
+
+          <View style={s.card}>
+            <Text style={s.bold}>Account — email, Google, GitHub</Text>
+            {session ? (
+              <View>
+                <Text style={s.muted}>Signed in as {session.user.name} ({session.user.handle})
+                  {session.user.email ? ' · ' + session.user.email : ''} with{' '}
+                  {session.user.providers.join(' + ')} ·{' '}
+                  {session.source === 'backend' ? 'backend account' : 'device-local account'}.</Text>
+                <Text style={s.muted}>Kids Safe uses this adult/parent account.</Text>
+                <TouchableOpacity style={[s.bigBtn, s.ghostBtn]} onPress={signOut}>
+                  <Text style={s.bigBtnText}>Sign out</Text></TouchableOpacity>
+              </View>
+            ) : (
+              <View>
+                <Text style={s.muted}>{apiUrl
+                  ? 'Accounts live on your connected backend.'
+                  : 'No backend connected: email accounts are device-local here. Connect a backend below for backend accounts + Google/GitHub.'}</Text>
+                <TouchableOpacity style={[s.bigBtn, s.oauthBtn]} onPress={() => oauth('google')}>
+                  <Text style={s.oauthBtnText}>G  Continue with Google</Text></TouchableOpacity>
+                <TouchableOpacity style={[s.bigBtn, s.oauthBtn]} onPress={() => oauth('github')}>
+                  <Text style={s.oauthBtnText}>◆  Continue with GitHub</Text></TouchableOpacity>
+                <TextInput style={s.input} placeholder="Name (new account)" value={authName}
+                  onChangeText={setAuthName} autoComplete="name" />
+                <TextInput style={s.input} placeholder="Email" value={authEmail}
+                  onChangeText={setAuthEmail} autoCapitalize="none" keyboardType="email-address"
+                  autoComplete="email" />
+                <TextInput style={s.input} placeholder="Password (8+ characters)" value={authPassword}
+                  onChangeText={setAuthPassword} secureTextEntry autoComplete="password" />
+                <TouchableOpacity style={s.bigBtn} onPress={() => emailAuth(false)}>
+                  <Text style={s.bigBtnText}>Sign in with email</Text></TouchableOpacity>
+                <TouchableOpacity style={[s.bigBtn, s.ghostBtn]} onPress={() => emailAuth(true)}>
+                  <Text style={s.bigBtnText}>Create account</Text></TouchableOpacity>
+                <Text style={s.muted}>Passwords are hashed, never stored plain. No email
+                  verification or password reset yet (docs/AUTH.md).</Text>
+              </View>
+            )}
+          </View>
+          <View style={s.card}>
+            <Text style={s.bold}>Real-time backend</Text>
+            <Text style={s.muted}>Run npm run backend (Node :8796) or npm run backend:python
+              (Python :8798), paste its address, and posts/likes/comments/stories/messages/
+              typing/presence go live. On a phone use your computer's network address, not localhost.</Text>
+            <TextInput style={s.input} placeholder="http://192.168.1.10:8798" value={apiDraft}
+              onChangeText={setApiDraft} autoCapitalize="none" />
+            <TouchableOpacity style={s.bigBtn} onPress={connectBackend}>
+              <Text style={s.bigBtnText}>{liveOn ? '● Live — reconnect' : 'Connect real-time'}</Text></TouchableOpacity>
+          </View>
           <View style={s.card}>
             <Text style={s.bold}>Languages — not just JavaScript</Text>
             {[
@@ -395,6 +661,8 @@ const s = StyleSheet.create({
   smallBtnText: { color: '#fff7ed', fontWeight: '800', fontSize: 13 },
   bigBtn: { backgroundColor: '#dc2626', borderRadius: 999, padding: 15, alignItems: 'center', marginTop: 16 },
   ghostBtn: { backgroundColor: '#1f1f2a' },
+  oauthBtn: { backgroundColor: '#ffffff' },
+  oauthBtnText: { color: '#111111', fontWeight: '900', fontSize: 16 },
   bigBtnText: { color: '#fff', fontWeight: '900', fontSize: 16 },
   story: { alignItems: 'center', marginRight: 14, width: 72 },
   ring: { width: 62, height: 62, borderRadius: 31, borderWidth: 3, borderColor: '#f97316',

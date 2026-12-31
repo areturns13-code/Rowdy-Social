@@ -88,7 +88,7 @@ test('screen time limit', () => {
 
 // --- files: website multi-page, app, no fake-user claims ---
 test('website has 10 pages, instagram layout + stories + x posts in code', () => {
-  const pages = ['index', 'explore', 'reels', 'create', 'profile', 'messages', 'safety', 'about', 'contact', 'languages'];
+  const pages = ['index', 'explore', 'reels', 'create', 'profile', 'login', 'messages', 'safety', 'about', 'contact', 'languages'];
   for (const p of pages) assert.ok(fs.existsSync(path.join(root, 'website', p + '.html')), p);
   const app = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
   for (const needle of ['storiesRow', 'openStory', 'storysegments', 'repostbtn',
@@ -285,5 +285,285 @@ test('root index.html sends Pages visitors into the website, not README', () => 
     });
   } finally { py.kill(); }
 }
+
+// --- real-time WebSocket (Node + Python): live posts/likes/comments/
+//     stories/messages/typing/presence, kids/adult isolation ---
+const net = await import('node:net');
+const crypto = await import('node:crypto');
+function wsClient(port, mode, handle) {
+  return new Promise((resolve, reject) => {
+    const key = crypto.randomBytes(16).toString('base64');
+    const sock = net.connect(port, '127.0.0.1', () => {
+      sock.write('GET /ws?mode=' + mode + '&handle=' + encodeURIComponent(handle) +
+        ' HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+        'Sec-WebSocket-Key: ' + key + '\r\nSec-WebSocket-Version: 13\r\n\r\n');
+    });
+    const events = []; const waiters = [];
+    let buf = Buffer.alloc(0); let upgraded = false;
+    function deliver(ev) {
+      events.push(ev);
+      for (let i = waiters.length - 1; i >= 0; i--)
+        if (waiters[i].pred(ev)) { waiters[i].resolve(ev); waiters.splice(i, 1); }
+    }
+    sock.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      if (!upgraded) {
+        const idx = buf.indexOf('\r\n\r\n');
+        if (idx === -1) return;
+        assert.match(buf.subarray(0, idx).toString(), /101/);
+        buf = buf.subarray(idx + 4); upgraded = true;
+        resolve(api);
+      }
+      for (;;) {
+        if (buf.length < 2) return;
+        let len = buf[1] & 0x7f, off = 2;
+        if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
+        else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+        if (buf.length < off + len) return;
+        const payload = buf.subarray(off, off + len).toString();
+        buf = buf.subarray(off + len);
+        try { deliver(JSON.parse(payload)); } catch { /* ignore */ }
+      }
+    });
+    sock.on('error', reject);
+    const api = {
+      events,
+      send(obj) {
+        const payload = Buffer.from(JSON.stringify(obj));
+        const mask = crypto.randomBytes(4);
+        let header;
+        if (payload.length < 126) header = Buffer.from([0x81, 0x80 | payload.length]);
+        else { header = Buffer.alloc(4); header[0] = 0x81; header[1] = 0x80 | 126;
+          header.writeUInt16BE(payload.length, 2); }
+        const masked = Buffer.from(payload.map((b, i) => b ^ mask[i % 4]));
+        sock.write(Buffer.concat([header, mask, masked]));
+      },
+      waitFor(pred, ms = 3000) {
+        const hit = events.find(pred);
+        if (hit) return Promise.resolve(hit);
+        return new Promise((res, rej) => {
+          const w = { pred, resolve: res }; waiters.push(w);
+          setTimeout(() => rej(new Error('ws waitFor timeout; got ' +
+            events.map((e) => e.type).join(','))), ms);
+        });
+      },
+      close() { sock.destroy(); },
+    };
+  });
+}
+{
+  const { attachRealtime } = require(path.join(root, 'backend/server.js'));
+  const rt = attachRealtime(http.createServer((req, res) => handle(req, res)));
+  await new Promise((r) => rt.listen(0, r));
+  const port = rt.address().port;
+  const rtBase = 'http://127.0.0.1:' + port;
+  const a = await wsClient(port, 'adult', '@alice');
+  const b = await wsClient(port, 'adult', '@bob');
+  const kid = await wsClient(port, 'kids', '@kid');
+  try {
+    await atest('realtime node: hello + presence', async () => {
+      const hello = await a.waitFor((e) => e.type === 'hello');
+      assert.equal(hello.handle, '@alice');
+      const pres = await a.waitFor((e) => e.type === 'presence' && e.online.includes('@bob'));
+      assert.ok(pres.online.includes('@alice'));
+    });
+    let livePostId;
+    await atest('realtime node: REST post/like/comment/story broadcast live', async () => {
+      const r = await fetch(rtBase + '/api/posts', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'adult', author: 'Alice', text: 'live post #rt' }) });
+      livePostId = (await r.json()).post.id;
+      const ev = await b.waitFor((e) => e.type === 'post.created' && e.post.id === livePostId);
+      assert.equal(ev.post.text, 'live post #rt');
+      await fetch(`${rtBase}/api/posts/${livePostId}/like`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handle: '@bob' }) });
+      assert.equal((await a.waitFor((e) => e.type === 'post.like' && e.postId === livePostId)).likes, 1);
+      await fetch(`${rtBase}/api/posts/${livePostId}/comments`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ author: 'Bob', text: 'live comment' }) });
+      assert.equal((await a.waitFor((e) => e.type === 'post.comment')).comment.text, 'live comment');
+      await fetch(rtBase + '/api/stories', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'adult', author: 'Alice', text: 'live story' }) });
+      assert.equal((await b.waitFor((e) => e.type === 'story.created')).story.text, 'live story');
+    });
+    await atest('realtime node: WS typing + message only to recipient', async () => {
+      a.send({ type: 'typing', to: '@bob', typing: true });
+      assert.equal((await b.waitFor((e) => e.type === 'typing')).from, '@alice');
+      a.send({ type: 'message.send', to: '@bob', text: 'hi bob live' });
+      assert.equal((await b.waitFor((e) => e.type === 'message.created')).message.text, 'hi bob live');
+      assert.ok(!kid.events.some((e) => e.type === 'message.created'));
+    });
+    await atest('realtime node: kids isolation + stranger DM blocked', async () => {
+      assert.ok(!kid.events.some((e) => e.mode === 'adult'));
+      kid.send({ type: 'message.send', to: 'Stranger', text: 'hi' });
+      assert.match((await kid.waitFor((e) => e.type === 'error')).error, /parent|stranger|approve/i);
+      kid.send({ type: 'post.create', author: 'Kid', text: 'my live drawing' });
+      assert.equal((await kid.waitFor((e) => e.type === 'post.created')).post.mode, 'kids');
+      assert.ok(!a.events.some((e) => e.type === 'post.created' && e.post.mode === 'kids'));
+    });
+  } finally { a.close(); b.close(); kid.close(); rt.close(); }
+}
+{
+  const py = spawn('python3', [path.join(root, 'backend-python/server.py')],
+    { env: { ...process.env, PORT: '18991' }, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 50; i++) {
+      try { if ((await fetch('http://127.0.0.1:18991/health')).ok) break; } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const a = await wsClient(18991, 'adult', '@alice');
+    const b = await wsClient(18991, 'adult', '@bob');
+    const kid = await wsClient(18991, 'kids', '@kid');
+    try {
+      await atest('realtime python: presence + live post/like/message/typing', async () => {
+        await a.waitFor((e) => e.type === 'presence' && e.online.includes('@bob'));
+        a.send({ type: 'post.create', author: 'Alice', text: 'python live #rt' });
+        const ev = await b.waitFor((e) => e.type === 'post.created');
+        assert.equal(ev.post.text, 'python live #rt');
+        b.send({ type: 'post.like', postId: ev.post.id });
+        assert.equal((await a.waitFor((e) => e.type === 'post.like')).likes, 1);
+        a.send({ type: 'typing', to: '@bob', typing: true });
+        assert.equal((await b.waitFor((e) => e.type === 'typing')).from, '@alice');
+        a.send({ type: 'message.send', to: '@bob', text: 'python hi' });
+        assert.equal((await b.waitFor((e) => e.type === 'message.created')).message.text, 'python hi');
+        assert.ok(!kid.events.some((e) => e.mode === 'adult'));
+        kid.send({ type: 'message.send', to: 'Stranger', text: 'hi' });
+        assert.ok((await kid.waitFor((e) => e.type === 'error')).error.length > 0);
+      });
+    } finally { a.close(); b.close(); kid.close(); }
+  } finally { py.kill(); }
+}
+test('website + app connect real-time (WebSocket, presence, typing)', () => {
+  const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  for (const n of ['connectRealtime', 'applyRealtime', 'liveStatus', 'presenceLine',
+                   'typingLine', 'message.send', 'post.created', 'syncFromBackend'])
+    assert.ok(web.includes(n), n);
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  for (const n of ['new WebSocket', 'applyRealtime', 'connectBackend', 'typingFrom',
+                   'Live real-time', 'message.send'])
+    assert.ok(app.includes(n), n);
+});
+
+
+
+// --- accounts: email (real local) + Google/GitHub OAuth setup-needed ---
+{
+  const srv = http.createServer((req, res) => handle(req, res));
+  await new Promise((r) => srv.listen(0, r));
+  const abase = 'http://127.0.0.1:' + srv.address().port;
+  async function acall(method, pth, body, token) {
+    const res = await fetch(abase + pth, { method, redirect: 'manual',
+      headers: { 'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, json: await res.json().catch(() => ({})) };
+  }
+  try {
+    await atest('auth node: providers email ready, google/github setup-needed', async () => {
+      const r = await acall('GET', '/api/auth/providers');
+      assert.equal(r.json.providers.email.enabled, true);
+      assert.equal(r.json.providers.google.setupNeeded, true);
+      assert.equal(r.json.providers.github.setupNeeded, true);
+      assert.deepEqual(r.json.providers.google.env, ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']);
+      assert.equal((await acall('GET', '/api/auth/google')).status, 501);
+      const gh = await acall('GET', '/api/auth/github');
+      assert.equal(gh.status, 501); assert.match(gh.json.error, /setup-needed/);
+    });
+    await atest('auth node: email register/login/me/logout, hashed password', async () => {
+      const reg = await acall('POST', '/api/auth/register',
+        { name: 'Ji Test', email: 'Ji@Example.com', password: 'password123' });
+      assert.equal(reg.status, 201);
+      assert.equal(reg.json.user.email, 'ji@example.com');
+      assert.equal(reg.json.user.handle, '@jitest');
+      assert.ok(reg.json.token.length >= 32);
+      assert.equal((await acall('POST', '/api/auth/register',
+        { name: 'Ji', email: 'ji@example.com', password: 'password123' })).status, 409);
+      assert.equal((await acall('POST', '/api/auth/register',
+        { name: 'Ji', email: 'bad', password: 'password123' })).status, 422);
+      assert.equal((await acall('POST', '/api/auth/register',
+        { name: 'Ji', email: 'a@b.co', password: 'short' })).status, 422);
+      assert.equal((await acall('POST', '/api/auth/login',
+        { email: 'ji@example.com', password: 'wrongwrong' })).status, 401);
+      const login = await acall('POST', '/api/auth/login',
+        { email: 'ji@example.com', password: 'password123' });
+      assert.equal(login.status, 200);
+      const me = await acall('GET', '/api/auth/me', null, login.json.token);
+      assert.equal(me.json.user.name, 'Ji Test');
+      assert.equal((await acall('GET', '/api/auth/me')).status, 401);
+      await acall('POST', '/api/auth/logout', {}, login.json.token);
+      assert.equal((await acall('GET', '/api/auth/me', null, login.json.token)).status, 401);
+      const { store } = require(path.join(root, 'backend/server.js'));
+      const stored = store.users.find((u) => u.email === 'ji@example.com');
+      assert.match(stored.passwordHash, /^scrypt\$/);
+      assert.ok(!stored.passwordHash.includes('password123'));
+    });
+  } finally { srv.close(); }
+}
+{
+  const py = spawn('python3', [path.join(root, 'backend-python/server.py')],
+    { env: { ...process.env, PORT: '18800' }, stdio: 'ignore' });
+  const pbase = 'http://127.0.0.1:18800';
+  async function pcall(method, pth, body, token) {
+    const res = await fetch(pbase + pth, { method, redirect: 'manual',
+      headers: { 'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, json: await res.json().catch(() => ({})) };
+  }
+  try {
+    for (let i = 0; i < 50; i++) {
+      try { if ((await fetch(pbase + '/health')).ok) break; } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await atest('auth python: email register/login/me + oauth setup-needed', async () => {
+      const prov = await pcall('GET', '/api/auth/providers');
+      assert.equal(prov.json.providers.email.enabled, true);
+      assert.equal(prov.json.providers.google.setupNeeded, true);
+      assert.equal((await pcall('GET', '/api/auth/github')).status, 501);
+      const reg = await pcall('POST', '/api/auth/register',
+        { name: 'Ji Test', email: 'ji@example.com', password: 'password123' });
+      assert.equal(reg.status, 201); assert.equal(reg.json.user.handle, '@jitest');
+      assert.equal((await pcall('POST', '/api/auth/register',
+        { name: 'Ji', email: 'ji@example.com', password: 'password123' })).status, 409);
+      assert.equal((await pcall('POST', '/api/auth/login',
+        { email: 'ji@example.com', password: 'wrongwrong' })).status, 401);
+      const login = await pcall('POST', '/api/auth/login',
+        { email: 'ji@example.com', password: 'password123' });
+      assert.equal(login.status, 200);
+      assert.equal((await pcall('GET', '/api/auth/me', null, login.json.token)).json.user.email,
+        'ji@example.com');
+    });
+  } finally { py.kill(); }
+}
+test('login UI website + app: email, Google, GitHub, setup-needed honest', () => {
+  assert.ok(fs.existsSync(path.join(root, 'website/login.html')));
+  assert.ok(fs.existsSync(path.join(root, 'docs/AUTH.md')));
+  assert.ok(fs.existsSync(path.join(root, '.env.example')));
+  const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  for (const n of ['renderLogin', 'Continue with Google', 'Continue with GitHub',
+                   'Sign in with email', 'Create account', 'setup-needed',
+                   'rowdyAccounts.v1', 'rowdySession.v1', 'rowdyToken',
+                   '/api/auth/register', '/api/auth/providers', 'device-local'])
+    assert.ok(web.includes(n), n);
+  const app = fs.readFileSync(path.join(root, 'App.js'), 'utf8');
+  for (const n of ['Continue with Google', 'Continue with GitHub', 'Sign in with email',
+                   'emailAuth', 'oauth', 'rowdyAccounts.v1', 'rowdySession.v1',
+                   'secureTextEntry', 'Setup-needed'])
+    assert.ok(app.includes(n), n);
+  const auth = fs.readFileSync(path.join(root, 'docs/AUTH.md'), 'utf8');
+  for (const n of ['GOOGLE_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'ROWDY_AUTH_REDIRECT',
+                   '/api/auth/google/callback', '/api/auth/github/callback', 'Kids Safe'])
+    assert.ok(auth.includes(n), n);
+});
+
+test('explore tiles clickable open post, mobile grid no overflow', () => {
+  const web = fs.readFileSync(path.join(root, 'website/js/app.js'), 'utf8');
+  for (const n of ['data-open-post', 'postModal', 'postModalClose', 'openPostId'])
+    assert.ok(web.includes(n), n);
+  const css = fs.readFileSync(path.join(root, 'website/css/styles.css'), 'utf8');
+  for (const n of ['repeat(3,minmax(0,1fr))', 'overflow-x:hidden', '.postmodal{', 'min-width:0'])
+    assert.ok(css.includes(n), n);
+});
 
 console.log(`\n${passed} tests passed`);
