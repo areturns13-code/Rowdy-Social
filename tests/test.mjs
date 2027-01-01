@@ -838,8 +838,17 @@ test('photo layout: white profile/feed/bottom bar website + app', () => {
 });
 
 test('logo: camera outline cowboy hat star, not just R (website + app + favicon)', () => {
-  for (const f of ['assets/logo.svg','website/assets/logo.svg','website/favicon.svg'])
-    assert.ok(fs.readFileSync(path.join(root,f),'utf8').includes('Rowdy Social logo'), f);
+  for (const f of ['assets/logo.svg','website/assets/logo.svg','website/favicon.svg']) {
+    const svg = fs.readFileSync(path.join(root,f),'utf8');
+    assert.ok(svg.includes('Rowdy Social logo'), f);
+    // Ji 2026-12-31: logo colors red white blue black only
+    for (const c of ['#dc2626','#ffffff','#2563eb','#000000'])
+      assert.ok(svg.includes(c), f+' has '+c);
+    assert.ok(!/#fbbf24|#f97316|#e11d48|#9333ea|#f59e0b/i.test(svg), f+' no old orange/purple');
+    // Ji 2026-12-31: ultra realistic 3D glossy icon
+    for (const m of ['Ultra realistic 3D glossy','lens','metalWhite','feGaussianBlur','feTurbulence'])
+      assert.ok(svg.includes(m), f+' ultra '+m);
+  }
   for (const f of ['assets/icon.png','assets/logo.png','desktop/icon.png',
                    'website/assets/logo.png','website/favicon.png','website/favicon.ico',
                    'website/apple-touch-icon.png'])
