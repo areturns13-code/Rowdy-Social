@@ -177,7 +177,7 @@ interface Element {
         (badges[p[0]] ? '<span class="navbadge">' + badges[p[0]] + '</span>' : '') + '</a>';
     }).join('');
     if (side) side.innerHTML =
-      '<a class="logo" href="index.html" aria-label="Rowdy Social — home" title="Rowdy Social — home"><span class="logobadge">R</span> Rowdy Social</a>' +
+      '<a class="logo" href="index.html" aria-label="Rowdy Social — home" title="Rowdy Social — home"><span class="logobadge"><img src="assets/logo.svg" alt="" width="42" height="42"></span> Rowdy Social</a>' +
       '<div class="modebox" role="group" aria-label="Mode">' +
       '<button id="modeAdult" class="modebtn' + (db.mode === 'adult' ? ' on' : '') + '">Adult</button>' +
       '<button id="modeKids" class="modebtn kids' + (db.mode === 'kids' ? ' on' : '') + '">Kids Safe</button></div>' +
@@ -1036,7 +1036,7 @@ interface Element {
     var backend = apiUrl();
     if (session) {
       main.innerHTML = '<div class="loginwrap">'+ parkScene() +'' +
-        '<div class="logincard"><div class="loginlogo">R</div><h1>Account</h1>' +
+        '<div class="logincard"><div class="loginlogo"><img src="assets/logo.svg" alt="Rowdy Social logo" width="62" height="62"></div><h1>Account</h1>' +
         '<div class="railprofile loginprofile">' + avatar(session.user.name, me().profile.color, 56) +
         '<div><strong>' + esc(session.user.name) + '</strong><br><small>' +
         esc(session.user.handle) + (session.user.email ? ' · ' + esc(session.user.email) : '') +
@@ -1068,7 +1068,7 @@ interface Element {
       var kids = type === 'kids';
       main.innerHTML = '<div class="loginwrap">'+ parkScene() +'' +
         '<div class="logincard">' +
-         '<div class="loginlogo">R</div><h1>Welcome Back</h1>' +
+         '<div class="loginlogo"><img src="assets/logo.svg" alt="Rowdy Social logo" width="62" height="62"></div><h1>Welcome Back</h1>' +
         '<p class="loginsub">Log in to Rowdy Social</p>' +
         '<nav class="authtabs" aria-label="Login or sign up"><a class="on" href="login.html">Login</a><a href="signup.html">Sign Up</a></nav>' +
         '<div class="signuptoggle logintoggle" role="group" aria-label="Account type">' +
@@ -1198,7 +1198,7 @@ interface Element {
     var type: AppMode = /[?&]type=kids/.test(location.search) || db.mode === 'kids' ? 'kids' : 'adult';
     function draw(): void {
       var kids = type === 'kids';
-      main.innerHTML = '<div class="signupwrap">' + parkScene() + '<div class="logincard signupcard"><div class="loginlogo">R</div><h1>Welcome Back</h1><p class="loginsub">Create your Rowdy Social account</p><nav class="authtabs" aria-label="Login or sign up"><a href="login.html">Login</a><a class="on" href="signup.html">Sign Up</a></nav>' +
+      main.innerHTML = '<div class="signupwrap">' + parkScene() + '<div class="logincard signupcard"><div class="loginlogo"><img src="assets/logo.svg" alt="Rowdy Social logo" width="62" height="62"></div><h1>Welcome Back</h1><p class="loginsub">Create your Rowdy Social account</p><nav class="authtabs" aria-label="Login or sign up"><a href="login.html">Login</a><a class="on" href="signup.html">Sign Up</a></nav>' +
         '<div class="signuptoggle" role="group" aria-label="Account type">' +
         '<button type="button" id="signupAdult" class="signuptogglebtn' + (!kids ? ' on adult' : '') +
         '" aria-pressed="' + (!kids) + '">Adult</button>' +

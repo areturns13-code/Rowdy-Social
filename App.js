@@ -5,7 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, Alert, FlatList, Dimensions, Linking, Animated,
+  SafeAreaView, Alert, FlatList, Dimensions, Linking, Animated, Image,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -475,6 +475,7 @@ export default function App() {
               onPress={() => setTab('create')}><Text style={s.headerIcon}>📷</Text></TouchableOpacity>
             <TouchableOpacity style={s.logoTap} accessibilityRole="button"
               accessibilityLabel="Rowdy Social — home" onPress={() => setTab('home')}>
+              <Image source={require('./assets/logo.png')} style={s.logoImg} accessibilityLabel="Rowdy Social logo" />
               <Text style={s.logo}>Rowdy Social</Text>
             </TouchableOpacity>
           </>
@@ -732,7 +733,7 @@ export default function App() {
         <ScrollView contentContainerStyle={s.loginPage} keyboardShouldPersistTaps="handled">
           <ParkScene />
           <View style={s.loginCard}>
-            <View style={s.loginLogo}><Text style={s.loginLogoText}>R</Text></View>
+            <Image source={require('./assets/logo.png')} style={s.loginLogo} accessibilityLabel="Rowdy Social logo" />
             <Text style={s.loginTitle}>Welcome Back</Text>
             <Text style={s.loginSub}>Please enter your Login and your Password</Text>
             <View style={s.signupToggle} accessibilityRole="tablist">
@@ -1071,7 +1072,7 @@ export default function App() {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#ffffff' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#efefef' },
-  logoBadge: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#f97316', alignItems: 'center', justifyContent: 'center' },
+  logoImg: { width: 34, height: 34, borderRadius: 10 },
   logoText: { color: '#fff', fontWeight: '900', fontSize: 21 },
   logoTap: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   logo: { color: '#111111', fontWeight: '900', fontSize: 23, letterSpacing: -0.5, textAlign: 'center' },
@@ -1169,10 +1170,8 @@ const s = StyleSheet.create({
   loginWaveB: { width: 380, height: 280, bottom: 40, left: -160, backgroundColor: 'rgba(37,99,235,0.5)' },
   loginWaveC: { width: 300, height: 220, top: 300, right: -170, backgroundColor: 'rgba(147,197,253,0.28)' },
   loginCard: { alignSelf: 'center', width: '100%', maxWidth: 430 },
-  loginLogo: { width: 62, height: 62, borderRadius: 19, backgroundColor: '#e11d48',
-    alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginBottom: 12,
+  loginLogo: { width: 72, height: 72, borderRadius: 20, alignSelf: 'center', marginBottom: 12,
     shadowColor: '#0f172a', shadowOpacity: 0.4, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } },
-  loginLogoText: { color: '#fff', fontWeight: '900', fontSize: 31 },
   loginTitle: { color: '#fff', fontWeight: '900', fontSize: 38, textAlign: 'center' },
   loginSub: { color: 'rgba(255,255,255,0.88)', fontSize: 15, textAlign: 'center', marginTop: 8 },
   loginNote: { color: '#dbeafe', fontSize: 14, lineHeight: 20, textAlign: 'center', marginVertical: 8 },

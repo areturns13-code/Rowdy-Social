@@ -837,4 +837,26 @@ test('photo layout: white profile/feed/bottom bar website + app', () => {
   assert.ok(css.includes('.logincard,.signupwrap .authcard{background:rgba(7,13,28,.62)'));
 });
 
+test('logo: camera outline cowboy hat star, not just R (website + app + favicon)', () => {
+  for (const f of ['assets/logo.svg','website/assets/logo.svg','website/favicon.svg'])
+    assert.ok(fs.readFileSync(path.join(root,f),'utf8').includes('Rowdy Social logo'), f);
+  for (const f of ['assets/icon.png','assets/logo.png','desktop/icon.png',
+                   'website/assets/logo.png','website/favicon.png','website/favicon.ico',
+                   'website/apple-touch-icon.png'])
+    assert.ok(fs.statSync(path.join(root,f)).size > 1000, f);
+  const web = fs.readFileSync(path.join(root,'website/js/app.js'),'utf8');
+  const ts = fs.readFileSync(path.join(root,'website/ts/app.ts'),'utf8');
+  for (const src of [web,ts]) {
+    assert.ok(src.includes('assets/logo.svg'), 'logo img wired');
+    assert.ok(!src.includes('logobadge">R') && !src.includes('loginlogo">R'), 'no plain R logo');
+  }
+  for (const f of fs.readdirSync(path.join(root,'website')).filter(x=>x.endsWith('.html')))
+    assert.ok(fs.readFileSync(path.join(root,'website',f),'utf8').includes('rel="icon"'), 'favicon '+f);
+  const app = fs.readFileSync(path.join(root,'App.js'),'utf8');
+  assert.ok(app.includes("require('./assets/logo.png')") && !app.includes('loginLogoText'), 'app logo img');
+  const cfg = JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8'));
+  assert.equal(cfg.expo.icon, './assets/icon.png');
+  assert.equal(cfg.expo.web.favicon, './assets/logo.png');
+});
+
 console.log(`\n${passed} tests passed`);
