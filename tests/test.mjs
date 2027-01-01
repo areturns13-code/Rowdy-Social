@@ -856,11 +856,18 @@ test('logo: camera outline cowboy hat star, not just R (website + app + favicon)
   const web = fs.readFileSync(path.join(root,'website/js/app.js'),'utf8');
   const ts = fs.readFileSync(path.join(root,'website/ts/app.ts'),'utf8');
   for (const src of [web,ts]) {
-    assert.ok(src.includes('assets/logo.svg'), 'logo img wired');
+    // header/login logo = ultra logo.png, cache-busted so the old cached logo.svg never shows
+    assert.ok(src.includes('logobadge"><img src="assets/logo.png?v=ultra-'), 'header ultra logo.png cache-bust');
+    assert.ok(src.includes('loginlogo"><img src="assets/logo.png?v=ultra-'), 'login ultra logo.png cache-bust');
+    assert.ok(!src.includes('assets/logo.svg'), 'no old inline logo.svg');
     assert.ok(!src.includes('logobadge">R') && !src.includes('loginlogo">R'), 'no plain R logo');
   }
-  for (const f of fs.readdirSync(path.join(root,'website')).filter(x=>x.endsWith('.html')))
-    assert.ok(fs.readFileSync(path.join(root,'website',f),'utf8').includes('rel="icon"'), 'favicon '+f);
+  const rootHtml = fs.readFileSync(path.join(root,'index.html'),'utf8');
+  assert.ok(rootHtml.includes('website/assets/logo.png?v=ultra-') && !rootHtml.includes('logo.svg'), 'root ultra logo.png');
+  for (const f of fs.readdirSync(path.join(root,'website')).filter(x=>x.endsWith('.html'))) {
+    const html = fs.readFileSync(path.join(root,'website',f),'utf8');
+    assert.ok(html.includes('rel="icon" href="favicon.png?v=ultra-'), 'favicon cache-bust '+f);
+  }
   const app = fs.readFileSync(path.join(root,'App.js'),'utf8');
   assert.ok(app.includes("require('./assets/logo.png')") && !app.includes('loginLogoText'), 'app logo img');
   const cfg = JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8'));

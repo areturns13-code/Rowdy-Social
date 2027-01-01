@@ -659,8 +659,8 @@ body:not([data-page="login"]):not([data-page="signup"]) .highlightring{color:#ff
 
 .profilemenu[hidden],.editsection[hidden]{display:none!important}
 
-/* Rowdy Social logo: gradient icon, camera outline + cowboy hat + star (not just R) */
-.logobadge{background:none;box-shadow:0 8px 24px rgba(249,115,22,.35);overflow:hidden;padding:0}
+/* Rowdy Social logo: ultra realistic logo.png (cache-busted ?v=ultra-8c0bb948), camera + cowboy hat + star */
+.logobadge{background:none;box-shadow:0 8px 24px rgba(37,99,235,.35),0 4px 14px rgba(220,38,38,.30);overflow:hidden;padding:0}
 .logobadge img{width:100%;height:100%;display:block;border-radius:inherit}
 .loginlogo{background:none;overflow:hidden;padding:0}
 .loginlogo img{width:100%;height:100%;display:block;border-radius:inherit}
